@@ -20,7 +20,9 @@ public final class Config {
 	public final String dbPassword;
 	public final String dbName;
 	public final Path uploadDir;
-//a
+
+	public final String mediaBaseUrl;   // ★追加
+	
 	private Config(Properties p) {
 		
 		
@@ -32,6 +34,11 @@ public final class Config {
 
 		uploadDir = Path.of(pick("UPLOAD_DIR", p, "upload.dir",
 				Path.of(System.getProperty("user.home"), "sanzaru-sns-uploads").toString()));
+		// ============================================================
+		// ★【サーバー版】サーバーのApache(/media/)のURL。サーバーのIPを書く
+		//   空("")にすると、ローカルの uploadDir だけを使う(ローカル版)
+		// ============================================================
+		mediaBaseUrl = pick("MEDIA_BASE_URL", p, "media.baseUrl", "http://10.22.107.227/media/");
 		if (!dbName.matches("[A-Za-z0-9_]+")) {
 			throw new IllegalArgumentException("db.name に使えない文字があります: " + dbName);
 		}

@@ -3,9 +3,16 @@ package saru.api;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.net.URI;
+import java.net.URLEncoder;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.SQLException;
+import java.time.Duration;
 import java.util.Locale;
 
 import jakarta.servlet.ServletException;
@@ -23,10 +30,25 @@ public class MediaApiServlet extends HttpServlet {
 	private static final long serialVersionUID = 1L;
 	private Path uploadRoot;
 
+	// ============================================================
+	// ★【サーバー版】追加:サーバーのApache(/media/)のURL
+	//   ローカルにファイルがないときだけ、ここから取ってきて返す
+	// ============================================================
+	private String mediaBaseUrl = "";
+	private static final HttpClient HTTP = HttpClient.newBuilder()
+			.connectTimeout(Duration.ofSeconds(5))
+			.build();
+
 	@Override
 	public void init() throws ServletException {
 		try {
-			uploadRoot = Config.load(getServletContext()).uploadDir;
+			Config config = Config.load(getServletContext());
+			uploadRoot = config.uploadDir;
+
+			// ★【サーバー版】追加
+			String base = config.mediaBaseUrl == null ? "" : config.mediaBaseUrl.trim();
+			if (!base.isEmpty() && !base.endsWith("/")) base += "/";
+			mediaBaseUrl = base;
 		} catch (IOException e) {
 			throw new ServletException(e);
 		}
@@ -56,26 +78,99 @@ public class MediaApiServlet extends HttpServlet {
 				res.sendError(403);
 				return;
 			}
-			
-			
+
+			String folder = "image".equals(m.type()) ? "images" : "audio";
+
+			// ------------------------------------------------------------
+			// ▼▼▼【ローカル版】元のコード(ローカルの uploadDir だけから読む) ▼▼▼
+			// Path root = uploadRoot.normalize();
+			// Path file = root.resolve(folder).resolve(m.fileName()).normalize();
+			// if (!file.startsWith(root) || !Files.isRegularFile(file)) {
+			// 	res.sendError(404);
+			// 	return;
+			// }
+			// send(req, res, file);
+			// ▲▲▲【ローカル版】ここまで ▲▲▲
+			// ------------------------------------------------------------
+
+			// ============================================================
+			// ★【サーバー版】1) ローカルにあればローカルから(アプリから新しく投稿した分)
+			//               2) なければサーバーのApacheから取ってくる(サーバーに置いた分)
+			// ============================================================
 			Path root = uploadRoot.normalize();
-			Path file = root.resolve("image".equals(m.type()) ? "images" : "audio").resolve(m.fileName()).normalize();
-			if (!file.startsWith(root) || !Files.isRegularFile(file)) {
-				res.sendError(404);
+			Path file = root.resolve(folder).resolve(m.fileName()).normalize();
+			if (file.startsWith(root) && Files.isRegularFile(file)) {
+				send(req, res, file);
 				return;
 			}
-			send(req, res, file);
+			if (!mediaBaseUrl.isEmpty() && !m.fileName().contains("..")) {
+				proxy(req, res, folder, m.fileName());
+				return;
+			}
+			res.sendError(404);
 		} catch (SQLException e) {
 			throw new ServletException(e);
 		}
 	}
-	
+
 	/** 投稿の本文を見てよいか判定 */
 	public static boolean canSeePostText(int viewerId, int postAuthorId, String viewerType) {
 	    // 自分の投稿は常に見える
 	    if (viewerId == postAuthorId) return true;
 	    // 言わざる以外の人は見える → 言わざるは本文が見えない
 	    return !"iwazaru".equals(viewerType);
+	}
+
+	/**
+	 * ★【サーバー版】追加:サーバーのApacheから取ってきて、そのまま返す。
+	 * 権限の確認は、呼び出す前に済んでいる。音声のシーク用に Range も渡す。
+	 */
+	private void proxy(HttpServletRequest req, HttpServletResponse res, String folder, String fileName)
+			throws IOException {
+		String encoded = URLEncoder.encode(fileName, StandardCharsets.UTF_8).replace("+", "%20");
+		String url = mediaBaseUrl + folder + "/" + encoded;
+
+		HttpRequest.Builder rb = HttpRequest.newBuilder(URI.create(url))
+				.timeout(Duration.ofSeconds(30))
+				.GET();
+		String range = req.getHeader("Range");
+		if (range != null) rb.header("Range", range);
+
+		HttpResponse<InputStream> r;
+		try {
+			r = HTTP.send(rb.build(), HttpResponse.BodyHandlers.ofInputStream());
+		} catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
+			res.sendError(502);
+			return;
+		} catch (IOException e) {
+			log("サーバーのメディアに接続できません: " + url, e);
+			res.sendError(502);
+			return;
+		}
+
+		int status = r.statusCode();
+		if (status == 404) {
+			r.body().close();
+			res.sendError(404);
+			return;
+		}
+		if (status != 200 && status != 206) {
+			r.body().close();
+			log("サーバーのメディアがエラーを返しました: " + status + " " + url);
+			res.sendError(502);
+			return;
+		}
+
+		res.setStatus(status);
+		res.setContentType(contentType(fileName));
+		res.setHeader("Accept-Ranges", "bytes");
+		res.setHeader("Cache-Control", "private, max-age=3600");
+		r.headers().firstValue("Content-Range").ifPresent(v -> res.setHeader("Content-Range", v));
+		r.headers().firstValueAsLong("Content-Length").ifPresent(res::setContentLengthLong);
+		try (InputStream in = r.body(); OutputStream out = res.getOutputStream()) {
+			in.transferTo(out);
+		}
 	}
 
 	/** ファイルを返す。音声のシークや、iPhone(Safari)のために、Range にも対応する */
