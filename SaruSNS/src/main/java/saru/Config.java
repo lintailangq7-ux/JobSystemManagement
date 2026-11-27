@@ -22,6 +22,7 @@ public final class Config {
 	public final Path uploadDir;
 
 	public final String mediaBaseUrl;   // ★追加
+
 	
 	private Config(Properties p) {
 		

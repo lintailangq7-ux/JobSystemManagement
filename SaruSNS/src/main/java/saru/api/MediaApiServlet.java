@@ -83,7 +83,7 @@ public class MediaApiServlet extends HttpServlet {
 
 			// ------------------------------------------------------------
 			// ▼▼▼【ローカル版】元のコード(ローカルの uploadDir だけから読む) ▼▼▼
-			// Path root = uploadRoot.normalize();
+			// Path root = uploadRoot.normalize();s
 			// Path file = root.resolve(folder).resolve(m.fileName()).normalize();
 			// if (!file.startsWith(root) || !Files.isRegularFile(file)) {
 			// 	res.sendError(404);
