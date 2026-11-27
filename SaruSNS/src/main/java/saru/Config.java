@@ -36,7 +36,7 @@ public final class Config {
 		uploadDir = Path.of(pick("UPLOAD_DIR", p, "upload.dir",
 				Path.of(System.getProperty("user.home"), "sanzaru-sns-uploads").toString()));
 		// ============================================================
-		// ★【サーバー版】サーバーのApache(/media/)のURL。サーバーのIPを書くs
+		// ★【サーバー版】サーバーのApache(/media/)のURL。サーバーのIPを書く
 		//   空("")にすると、ローカルの uploadDir だけを使う(ローカル版)
 		// ============================================================
 		mediaBaseUrl = pick("MEDIA_BASE_URL", p, "media.baseUrl", "http://10.22.107.227/media/");
