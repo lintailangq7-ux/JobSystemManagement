@@ -89,7 +89,7 @@ public class MediaApiServlet extends HttpServlet {
 			// 	res.sendError(404);
 			// 	return;
 			// }
-			// send(req, res, file);s
+			// send(req, res, file);
 			// ▲▲▲【ローカル版】ここまで ▲▲▲---------
 
 			// ============================================================
