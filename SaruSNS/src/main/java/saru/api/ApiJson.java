@@ -49,11 +49,13 @@ public final class ApiJson {
 				+ ",\"username\":" + str(u.getUser_Mail())
 				+ ",\"displayName\":" + str(u.getUser_Name())
 				+ ",\"bio\":" + str(u.getBio())
+				+ ",\"iconPath\":" + str(u.getIconPath())  // ✅ 追加！
 				+ ",\"type\":" + str(u.getType().getKey())
 				+ ",\"followingCount\":" + u.getFollowingCount()
 				+ ",\"followerCount\":" + u.getFollowerCount()
 				+ ",\"postCount\":" + u.getPostCount() + "}";
 	}
+
 
 	/** 一覧。見ている人のアカウントの種類で、制限されたメディアを伏せる */
 	public static String posts(List<Post> posts, String viewerType) {
@@ -89,6 +91,7 @@ public final class ApiJson {
 				+ ",\"replyCount\":" + p.getReplyCount()
 				+ ",\"media\":" + mediaList(p.getId(), viewerType) + "}";
 	}
+	
 
 	private static String mediaList(int postId, String viewerType) {
 		try {
@@ -128,6 +131,21 @@ public final class ApiJson {
 	            + ",\"replyCount\":" + p.getReplyCount()
 	            + ",\"media\":" + mediaList(p.getId(), viewerType) + "}";
 	}
+	
+	/** 他人に見せてよいユーザー情報(メールアドレスは入れない) */
+	public static String publicUser(User u) {
+		return "{\"id\":" + u.getId()
+				+ ",\"displayName\":" + str(u.getUser_Name())
+				+ ",\"bio\":" + str(u.getBio())
+				+ ",\"iconPath\":" + str(u.getIconPath())  // ✅ 追加！
+				+ ",\"type\":" + str(u.getType().getKey())
+				+ ",\"followingCount\":" + u.getFollowingCount()
+				+ ",\"followerCount\":" + u.getFollowerCount()
+				+ ",\"postCount\":" + u.getPostCount() + "}";
+	}
+
+	
+	
 
 }
 

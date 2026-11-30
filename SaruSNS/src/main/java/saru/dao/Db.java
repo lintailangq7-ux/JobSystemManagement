@@ -175,7 +175,6 @@ public final class Db {
 			hc.setUsername(c.dbUser);
 			hc.setPassword(c.dbPassword);
 			hc.setMaximumPoolSize(5); // 共有のDBなので、控えめに
-			hc.setMinimumIdle(1);
 			hc.setPoolName("saru-pool");
 			pool = new HikariDataSource(hc);
 		} catch (RuntimeException e) {
