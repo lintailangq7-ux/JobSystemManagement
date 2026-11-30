@@ -1,7 +1,7 @@
 package saru.api;
 
 import java.io.IOException;
-import java.io.PrintWriter;
+import java.sql.SQLException;
 import java.util.List;
 
 import jakarta.servlet.ServletException;
@@ -11,59 +11,47 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import saru.dao.HistoryDAO;
-import saru.model.History;
+import saru.dao.PostDao;
+import saru.model.Post;
 
 /**
- * 履歴API  GET /api/history?user_id=1&HistoryMode=1
- * HistoryMode: 閲覧=1  いいね=2  ブックマーク=3
- * CORS・トークン確認は ApiFilter に任せる
+ * 履歴の取得
+ * GET /api/history?HistoryMode=1
+ *   HistoryMode: 1=閲覧  2=いいね  3=ブックマーク
+ * 見ている人(=履歴の持ち主)は、ログイン情報(apiUserId)から取る
  */
-@WebServlet("/api/history")
+@WebServlet("/api/history/*")
 public class HistoryAPI extends HttpServlet {
-	private static final long serialVersionUID = 1L;
 
 	@Override
-	protected void doGet(HttpServletRequest request, HttpServletResponse response)
+	protected void doGet(HttpServletRequest req, HttpServletResponse res)
 			throws ServletException, IOException {
-		request.setCharacterEncoding("UTF-8");
-		response.setContentType("application/json");
-		response.setCharacterEncoding("UTF-8");
-		PrintWriter out = response.getWriter();
+		Integer viewerId = (Integer) req.getAttribute("apiUserId");
+		if (viewerId == null) {
+			ApiJson.error(res, 401, "ログインが必要です");
+			return;
+		}
 
-		int user_id;
-		int HistoryMode;
+		int mode;
 		try {
-			user_id = Integer.parseInt(request.getParameter("user_id"));
-			HistoryMode = Integer.parseInt(request.getParameter("HistoryMode"));
+			mode = Integer.parseInt(req.getParameter("HistoryMode"));
 		} catch (NumberFormatException e) {
-			response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-			out.print("{\"error\":\"user_id と HistoryMode を指定してください\"}");
+			ApiJson.error(res, 400, "HistoryMode を指定してください");
 			return;
 		}
-		if (user_id == 0 || HistoryMode < 1 || HistoryMode > 3) {
-			response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-			out.print("{\"error\":\"user_id または HistoryMode が正しくありません\"}");
-			return;
-		}
-
-		System.out.println("[HistoryAPI] user_id=" + user_id + " HistoryMode=" + HistoryMode);
-		List<History> list = new HistoryDAO().findHistory(user_id, HistoryMode);
-		if (list == null) {
-			response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-			out.print("{\"error\":\"履歴の取得に失敗しました\"}");
+		if (mode < HistoryDAO.VIEW || mode > HistoryDAO.BOOKMARK) {
+			ApiJson.error(res, 400, "HistoryMode が正しくありません");
 			return;
 		}
 
-		out.print("[");
-		for (int i = 0; i < list.size(); i++) {
-			History h = list.get(i);
-			if (i > 0) out.print(",");
-			out.print("{\"user_id\":" + h.getUser_id()
-					+ ",\"post_id\":" + h.getPost_id()
-					+ ",\"viewed_at\":"
-					+ (h.getViewed_at() == null ? "null" : "\"" + h.getViewed_at() + "\"")
-					+ "}");
+		try {
+			String viewerType = PostDao.accountType(viewerId);
+			List<Post> posts = HistoryDAO.find(viewerId, mode);
+			ApiJson.write(res, 200,
+					"{\"mode\":" + mode
+					+ ",\"posts\":" + ApiJson.posts(posts, viewerId, viewerType) + "}");
+		} catch (SQLException e) {
+			throw new ServletException(e);
 		}
-		out.print("]");
 	}
 }
