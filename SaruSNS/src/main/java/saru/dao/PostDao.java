@@ -46,7 +46,7 @@ public final class PostDao {
 
 
 	/** 見ている人が、見てよい投稿だけにする条件。? は2つ(どちらも見ている人の id) */
-	private static final String VISIBLE = """
+ static final String VISIBLE = """
 			(p.visibility = 'public'
 			 OR p.user_id = ?
 			 OR (p.visibility = 'followers' AND EXISTS (
@@ -276,7 +276,7 @@ public final class PostDao {
 	    }
 	}
 
-	private static List<Post> query(String sql, Object... params) throws SQLException {
+	 static List<Post> query(String sql, Object... params) throws SQLException {
 		try (Connection conn = Db.get(); PreparedStatement ps = conn.prepareStatement(sql)) {
 			for (int i = 0; i < params.length; i++) {
 				ps.setObject(i + 1, params[i]);
