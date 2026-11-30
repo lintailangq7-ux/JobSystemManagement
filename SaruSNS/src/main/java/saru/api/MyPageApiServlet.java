@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.sql.SQLException;
 import java.util.List;
 import java.util.UUID;
 
@@ -16,7 +17,9 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.Part;
 
 import saru.Config;
+import saru.dao.PostDao;
 import saru.dao.UserDao;
+import saru.model.Post;
 import saru.model.User;
 
 @MultipartConfig(maxFileSize = 5 * 1024 * 1024) // アイコンは5MBまで
@@ -39,7 +42,43 @@ public class MyPageApiServlet extends HttpServlet {
 
 	@Override
 	protected void doGet(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {
-		// 既存のdoGetはそのまま残してください！
+		request.setCharacterEncoding("UTF-8");
+		Integer viewerId = (Integer) request.getAttribute("apiUserId");
+		if (viewerId == null) {
+			ApiJson.error(response, 401, "ログインが必要です");
+			return;
+		}
+
+		String path = request.getPathInfo() == null ? "" : request.getPathInfo().substring(1);
+		int targetUserId;
+		if (path.isBlank()) {
+			targetUserId = viewerId; // パス指定なし → 自分
+		} else {
+			try {
+				targetUserId = Integer.parseInt(path); // ID指定 → その人
+			} catch (NumberFormatException e) {
+				ApiJson.error(response, 400, "無効なユーザーIDです");
+				return;
+			}
+		}
+
+		try {
+			User user = UserDao.findById(viewerId, targetUserId);
+			if (user == null) {
+				ApiJson.error(response, 404, "ユーザーが見つかりません");
+				return;
+			}
+			String viewerType = PostDao.accountType(viewerId);
+			// 見てよい投稿だけ(公開範囲は PostDao.byUser が確認する)
+			List<Post> posts = PostDao.byUser(viewerId, targetUserId);
+
+			// 自分のときだけ、メールアドレスも入れる。他人には入れない
+			String userJson = targetUserId == viewerId ? ApiJson.user(user) : ApiJson.publicUser(user);
+			ApiJson.write(response, 200, "{\"user\":" + userJson
+					+ ",\"posts\":" + ApiJson.posts(posts, viewerId, viewerType) + "}");
+		} catch (SQLException e) {
+			throw new ServletException(e);
+		}
 	}
 
 	@Override
