@@ -6,12 +6,13 @@ import java.time.format.DateTimeFormatter;
 
 import saru.AccountType;
 
-/** ユーザー (JSP からは ${user.displayName} のように使う) */
+/** ユーザー */
 public class User {
 	private int id;
 	private String user_mail;
 	private String user_name;
 	private String bio;
+	private String iconPath;  // ✅ 追加
 	private AccountType type;
 	private long createdAt;
 	private int followingCount;
@@ -31,6 +32,10 @@ public class User {
 	public String getBio() { return bio; }
 	public void setBio(String bio) { this.bio = bio; }
 
+	// ✅ アイコンパス：getter/setter追加
+	public String getIconPath() { return iconPath; }
+	public void setIconPath(String iconPath) { this.iconPath = iconPath; }
+
 	public AccountType getType() { return type; }
 	public void setType(AccountType type) { this.type = type; }
 
@@ -46,7 +51,6 @@ public class User {
 	public int getPostCount() { return postCount; }
 	public void setPostCount(int postCount) { this.postCount = postCount; }
 
-	/** 見ている人がこのユーザーをフォローしているか */
 	public boolean isFollowedByViewer() { return followedByViewer; }
 	public void setFollowedByViewer(boolean followedByViewer) { this.followedByViewer = followedByViewer; }
 

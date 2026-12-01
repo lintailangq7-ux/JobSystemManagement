@@ -84,17 +84,44 @@ public final class UserDao {
 			throw new DuplicateUsernameException();
 		}
 	}
-	public static boolean updateProfile(int id, String displayName, String bio) throws SQLException {
-		try (Connection conn = Db.get();
-				PreparedStatement ps = conn.prepareStatement("UPDATE users SET display_name = ?, bio = ? WHERE id = ?")) {
-			ps.setString(1, displayName);
-			ps.setString(2, bio);
-			ps.setInt(3, id);
-			ps.executeUpdate();
-			
-			return ps.executeUpdate() > 0;
+	
+	public static boolean updateProfile(int id, String displayName, String bio, String iconPath) throws SQLException {
+		try (Connection conn = Db.get()) {
+			StringBuilder sql = new StringBuilder("UPDATE users SET ");
+			List<Object> params = new ArrayList<>();
+			boolean first = true;
+
+			if (displayName != null) {
+				sql.append("user_name = ?");
+				params.add(displayName);
+				first = false;
+			}
+			if (bio != null) {
+				if (!first) sql.append(", ");
+				sql.append("bio = ?");
+				params.add(bio);
+				first = false;
+			}
+			if (iconPath != null) {
+				if (!first) sql.append(", ");
+				sql.append("icon_path = ?");
+				params.add(iconPath);
+			}
+
+			if (params.isEmpty()) return false;
+			sql.append(" WHERE id = ?");
+			params.add(id);
+
+			try (PreparedStatement ps = conn.prepareStatement(sql.toString())) {
+				for (int i = 0; i < params.size(); i++) {
+					ps.setObject(i + 1, params.get(i));
+				}
+				return ps.executeUpdate() > 0;
+			}
 		}
 	}
+
+
 	
 	public static boolean delete(int userId) throws SQLException {
 	    try (Connection conn = Db.get();
@@ -139,14 +166,19 @@ public final class UserDao {
 		User u = new User();
 		u.setId(rs.getInt("id"));
 		u.setUser_Mail(rs.getString("user_mail"));
-		u.setUser_Name(rs.getString("user_name")); // display_nameカラムが無い場合は暫定でuser_nameを使う
+		u.setUser_Name(rs.getString("user_name"));
 		u.setBio(rs.getString("bio"));
-		u.setType(AccountType.of(rs.getString("account_type"))); // "type" → "account_type" に変更
-		u.setCreatedAt(rs.getTimestamp("created_at").getTime()); // Longで直接取れない場合はこうする
+		u.setIconPath(rs.getString("icon_path"));  // ✅ 追加！
+		u.setType(AccountType.of(rs.getString("account_type")));
+		u.setCreatedAt(rs.getTimestamp("created_at").getTime());
 		u.setFollowingCount(rs.getInt("following_count"));
 		u.setFollowerCount(rs.getInt("follower_count"));
 		u.setPostCount(rs.getInt("post_count"));
 		u.setFollowedByViewer(rs.getBoolean("followed"));
 		return u;
 	}
+
+
+	
+	
 }
