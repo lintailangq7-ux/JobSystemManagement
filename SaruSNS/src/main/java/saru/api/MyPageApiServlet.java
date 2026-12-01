@@ -1,12 +1,18 @@
 package saru.api;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
-import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.SQLException;
+import java.util.Iterator;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
+
+import javax.imageio.ImageIO;
+import javax.imageio.ImageReader;
+import javax.imageio.stream.ImageInputStream;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.MultipartConfig;
@@ -22,19 +28,19 @@ import saru.dao.UserDao;
 import saru.model.Post;
 import saru.model.User;
 
-@MultipartConfig(maxFileSize = 5 * 1024 * 1024) // アイコンは5MBまで
+@MultipartConfig(maxFileSize = 5 * 1024 * 1024, maxRequestSize = 6 * 1024 * 1024) // アイコンは5MBまで
 @WebServlet("/api/mypage/*")
 public class MyPageApiServlet extends HttpServlet {
 	private static final long serialVersionUID = 1L;
-	private Config config;
+	private static final long MAX_ICON = 5L * 1024 * 1024;
+
+	/** 画像・音声・アイコンの保存先(PostsApiServlet と同じ) */
 	private Path uploadRoot;
 
 	@Override
 	public void init() throws ServletException {
 		try {
-			config = Config.load(getServletContext());
-			uploadRoot = config.uploadDir.resolve("icons");
-			Files.createDirectories(uploadRoot);
+			uploadRoot = Config.load(getServletContext()).uploadDir; // フォルダは、保存するときに作る
 		} catch (IOException e) {
 			throw new ServletException(e);
 		}
@@ -69,8 +75,7 @@ public class MyPageApiServlet extends HttpServlet {
 				return;
 			}
 			String viewerType = PostDao.accountType(viewerId);
-			// 見てよい投稿だけ(公開範囲は PostDao.byUser が確認する)
-			List<Post> posts = PostDao.byUser(viewerId, targetUserId);
+			List<Post> posts = PostDao.byUser(viewerId, targetUserId); // 公開範囲は PostDao が確認する
 
 			// 自分のときだけ、メールアドレスも入れる。他人には入れない
 			String userJson = targetUserId == viewerId ? ApiJson.user(user) : ApiJson.publicUser(user);
@@ -81,11 +86,11 @@ public class MyPageApiServlet extends HttpServlet {
 		}
 	}
 
+	/** プロフィール編集。文字だけ(フォーム形式)でも、アイコン付き(multipart)でも受け取る */
 	@Override
 	protected void doPost(HttpServletRequest req, HttpServletResponse res) throws ServletException, IOException {
 		req.setCharacterEncoding("UTF-8");
 		Integer userId = (Integer) req.getAttribute("apiUserId");
-
 		if (userId == null) {
 			ApiJson.error(res, 401, "ログインが必要です");
 			return;
@@ -99,59 +104,115 @@ public class MyPageApiServlet extends HttpServlet {
 
 		String displayName = trim(req.getParameter("displayName"));
 		String bio = trim(req.getParameter("bio"));
-		String iconPath = null;
 
-		// ✅ アイコン画像の受信と保存
-		Part iconPart = req.getPart("icon");
-		if (iconPart != null && iconPart.getSize() > 0) {
-			String ext = getExtension(iconPart.getSubmittedFileName());
-			if (!List.of("jpg", "jpeg", "png", "gif").contains(ext.toLowerCase())) {
-				ApiJson.error(res, 400, "アイコン画像は jpg/png/gif のみ対応です");
-				return;
-			}
-			String fileName = UUID.randomUUID() + "." + ext;
-			Path file = uploadRoot.resolve(fileName);
-			try (InputStream in = iconPart.getInputStream()) {
-				Files.copy(in, file);
-			}
-			iconPath = fileName; // ファイル名だけをDBに保存
-		}
-
-		// ✅ バリデーション
+		// ① 先に入力を確認する(ファイルを保存する前に)
 		if (displayName == null || displayName.isBlank()) {
 			ApiJson.error(res, 400, "アカウント名を入力してください");
 			return;
 		}
-		if (displayName.length() > 50) {
+		if (displayName.codePointCount(0, displayName.length()) > 50) {
 			ApiJson.error(res, 400, "アカウント名は50文字までです");
 			return;
 		}
-		if (bio != null && bio.length() > 200) {
+		if (bio != null && bio.codePointCount(0, bio.length()) > 200) {
 			ApiJson.error(res, 400, "ひとことは200文字までです");
 			return;
 		}
 
-		// ✅ DB更新
+		// ② アイコンの確認と保存(multipart で、icon が付いているときだけ)
+		String ct = req.getContentType();
+		boolean multipart = ct != null && ct.toLowerCase(Locale.ROOT).startsWith("multipart/");
+		byte[] iconData = null;
+		String iconExt = null;
+		if (multipart) {
+			Part iconPart;
+			try {
+				iconPart = req.getPart("icon");
+			} catch (IllegalStateException e) { // @MultipartConfig の上限を超えた
+				ApiJson.error(res, 413, "アイコン画像は5MBまでです");
+				return;
+			}
+			if (iconPart != null && iconPart.getSize() > 0) {
+				iconData = iconPart.getInputStream().readAllBytes();
+				if (iconData.length > MAX_ICON) {
+					ApiJson.error(res, 400, "アイコン画像は5MBまでです");
+					return;
+				}
+				iconExt = imageExtension(iconData); // ファイルの中身で確認する
+				if (iconExt == null) {
+					ApiJson.error(res, 400, "アイコン画像は jpg / png / gif のみ使えます");
+					return;
+				}
+			}
+		}
+
+		Path newIcon = null; // 新しく保存したファイル(失敗したら消す)
 		try {
-			boolean ok = UserDao.updateProfile(userId, displayName, bio, iconPath);
-			if (!ok) {
+			String iconPath = null;
+			if (iconData != null) {
+				newIcon = newFile("icons", iconExt); // フォルダは、ここで作る
+				Files.write(newIcon, iconData);
+				iconPath = newIcon.getFileName().toString(); // DBには、ファイル名だけ
+			}
+
+			// ③ DBを更新する。成功したあとで、古いアイコンを消す
+			String oldIcon = UserDao.findIconPathById(userId);
+			if (!UserDao.updateProfile(userId, displayName, bio, iconPath)) {
+				deleteQuietly(newIcon);
 				ApiJson.error(res, 404, "更新に失敗しました");
 				return;
 			}
+			if (newIcon != null && oldIcon != null && !oldIcon.isBlank()) {
+				Path dir = uploadRoot.resolve("icons").normalize();
+				Path old = dir.resolve(oldIcon).normalize();
+				if (old.startsWith(dir)) deleteQuietly(old);
+			}
+
 			User updated = UserDao.findById(userId, userId);
 			ApiJson.write(res, 200, "{\"ok\":true,\"user\":" + ApiJson.user(updated) + "}");
-		} catch (Exception e) {
+		} catch (SQLException | IOException | RuntimeException e) {
+			deleteQuietly(newIcon); // 失敗したときは、新しいファイルも消す
 			throw new ServletException(e);
+		}
+	}
+
+	// ---------- PostsApiServlet と同じ作り ----------
+
+	private Path newFile(String folder, String ext) throws IOException {
+		Path dir = uploadRoot.resolve(folder);
+		Files.createDirectories(dir);
+		return dir.resolve(UUID.randomUUID() + "." + ext);
+	}
+
+	/** 画像の中身を見て、拡張子を決める(jpg / png / gif 以外は null) */
+	private static String imageExtension(byte[] data) throws IOException {
+		try (ImageInputStream in = ImageIO.createImageInputStream(new ByteArrayInputStream(data))) {
+			Iterator<ImageReader> readers = ImageIO.getImageReaders(in);
+			if (!readers.hasNext()) return null;
+			ImageReader reader = readers.next();
+			try {
+				return switch (reader.getFormatName().toLowerCase(Locale.ROOT)) {
+					case "jpeg" -> "jpg";
+					case "png" -> "png";
+					case "gif" -> "gif";
+					default -> null;
+				};
+			} finally {
+				reader.dispose();
+			}
+		}
+	}
+
+	private static void deleteQuietly(Path p) {
+		if (p == null) return;
+		try {
+			Files.deleteIfExists(p);
+		} catch (IOException ignored) {
+			// 消せなくても、結果には影響しない
 		}
 	}
 
 	private static String trim(String s) {
 		return s == null ? null : s.trim();
-	}
-
-	private static String getExtension(String name) {
-		if (name == null) return "jpg";
-		int i = name.lastIndexOf('.');
-		return i < 0 ? "jpg" : name.substring(i + 1).toLowerCase();
 	}
 }

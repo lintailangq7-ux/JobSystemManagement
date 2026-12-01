@@ -131,6 +131,21 @@ public final class UserDao {
 	        return rows > 0;
 	    }
 	}
+	
+	public static String findIconPathById(int userId) throws SQLException {
+		try (Connection conn = Db.get()) {
+			String sql = "SELECT icon_path FROM users WHERE id = ?";
+			try (PreparedStatement ps = conn.prepareStatement(sql)) {
+				ps.setInt(1, userId);
+				try (ResultSet rs = ps.executeQuery()) {
+					if (rs.next()) {
+						return rs.getString("icon_path");
+					}
+					return null;
+				}
+			}
+		}
+	}
 
 	/** フォローしていれば外し、していなければフォローする */
 	public static void toggleFollow(int followerId, int followeeId) throws SQLException {

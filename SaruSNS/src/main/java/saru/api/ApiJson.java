@@ -86,6 +86,7 @@ public final class ApiJson {
 				+ ",\"createdAt\":" + p.getCreatedAt()
 				+ ",\"authorName\":" + str(p.getAuthorUser_name())
 				+ ",\"authorType\":" + str(p.getAuthorType() == null ? null : p.getAuthorType().getKey())
+				+ ",\"authorIcon\":" + str(p.getAuthorIcon())
 				+ ",\"likeCount\":" + p.getLikeCount()
 				+ ",\"liked\":" + p.isLiked()
 				+ ",\"replyCount\":" + p.getReplyCount()
@@ -126,18 +127,19 @@ public final class ApiJson {
 	            + ",\"createdAt\":" + p.getCreatedAt()
 	            + ",\"authorName\":" + str(p.getAuthorUser_name())
 	            + ",\"authorType\":" + str(p.getAuthorType() == null ? null : p.getAuthorType().getKey())
+				+ ",\"authorIcon\":" + str(p.getAuthorIcon())
 	            + ",\"likeCount\":" + p.getLikeCount()
 	            + ",\"liked\":" + p.isLiked()
 	            + ",\"replyCount\":" + p.getReplyCount()
 	            + ",\"media\":" + mediaList(p.getId(), viewerType) + "}";
 	}
-	
-	/** 他人に見せてよいユーザー情報(メールアドレスは入れない) */
+
 	/** 他人に見せてよいユーザー情報(メールアドレスは入れない) */
 	public static String publicUser(User u) {
 		return "{\"id\":" + u.getId()
 				+ ",\"displayName\":" + str(u.getUser_Name())
 				+ ",\"bio\":" + str(u.getBio())
+				+ ",\"iconPath\":" + str(u.getIconPath())
 				+ ",\"type\":" + str(u.getType().getKey())
 				+ ",\"followingCount\":" + u.getFollowingCount()
 				+ ",\"followerCount\":" + u.getFollowerCount()

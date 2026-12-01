@@ -20,6 +20,8 @@ public final class PostDao {
 			       u.user_name AS author_user_name,
 			       u.user_mail AS author_user_mail,
 			       u.account_type AS author_type,
+			       u.account_type AS author_type,
+			       u.icon_path AS author_icon,			       
 			       (SELECT COUNT(*) FROM likes WHERE post_id = p.id) AS like_count,
 			       EXISTS(SELECT 1 FROM likes WHERE post_id = p.id AND user_id = ?) AS liked,
 			       (SELECT COUNT(*) FROM comments WHERE post_id = p.id) AS reply_count
@@ -319,6 +321,7 @@ public final class PostDao {
 	    p.setAuthorUser_name(rs.getString("author_user_name") == null ? "" : rs.getString("author_user_name"));
 	    p.setAuthorUser_mail(rs.getString("author_user_mail") == null ? "" : rs.getString("author_user_mail"));
 	    p.setAuthorType(AccountType.of(rs.getString("author_type")));
+	    p.setAuthorIcon(rs.getString("author_icon"));
 	    p.setLikeCount(rs.getInt("like_count"));
 	    p.setLiked(rs.getBoolean("liked"));
 	    p.setReplyCount(rs.getInt("reply_count"));

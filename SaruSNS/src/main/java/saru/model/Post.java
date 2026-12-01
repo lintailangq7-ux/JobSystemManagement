@@ -22,6 +22,7 @@ public class Post {
 	private boolean liked;
 	private int replyCount;
 	private String parentUsername;
+	private String authorIcon;
 
 	public int getId() { return id; }
 	public void setId(int id) { this.id = id; }
@@ -69,6 +70,9 @@ public class Post {
 
 	public long getAuthorAvatarHue() { return Avatar.hue(authorUser_mail); }
 	public String getAuthorInitial() { return Avatar.initial(authorUser_name, authorUser_mail); }
+	
+	public String getAuthorIcon() { return authorIcon; }
+	public void setAuthorIcon(String authorIcon) { this.authorIcon = authorIcon; }
 
 	/** 「3分前」のような表示 */
 	public String getTimeAgo() {

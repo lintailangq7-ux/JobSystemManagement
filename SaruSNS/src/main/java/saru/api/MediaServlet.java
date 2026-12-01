@@ -72,7 +72,7 @@ public class MediaServlet extends HttpServlet {
 
         res.setContentType(mimeType);
         res.setContentLengthLong(Files.size(filePath));
-
+        
         // ファイルを送信
         try (OutputStream out = res.getOutputStream()) {
             Files.copy(filePath, out);
