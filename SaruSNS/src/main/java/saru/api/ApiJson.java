@@ -45,15 +45,16 @@ public final class ApiJson {
 	}
 
 	public static String user(User u) {
-		return "{\"id\":" + u.getId()
-				+ ",\"username\":" + str(u.getUser_Mail())
-				+ ",\"displayName\":" + str(u.getUser_Name())
-				+ ",\"bio\":" + str(u.getBio())
-				+ ",\"iconPath\":" + str(u.getIconPath())  // ✅ 追加！
-				+ ",\"type\":" + str(u.getType().getKey())
-				+ ",\"followingCount\":" + u.getFollowingCount()
-				+ ",\"followerCount\":" + u.getFollowerCount()
-				+ ",\"postCount\":" + u.getPostCount() + "}";
+	    return "{\"id\":" + u.getId()
+	            + ",\"username\":" + str(u.getUser_Mail())
+	            + ",\"displayName\":" + str(u.getUser_Name())
+	            + ",\"bio\":" + str(u.getBio())
+	            + ",\"iconPath\":" + str(u.getIconPath())
+	            + ",\"backgroundPath\":" + str(u.getBackgroundPath()) // ✅ 追加
+	            + ",\"type\":" + str(u.getType().getKey())
+	            + ",\"followingCount\":" + u.getFollowingCount()
+	            + ",\"followerCount\":" + u.getFollowerCount()
+	            + ",\"postCount\":" + u.getPostCount() + "}";
 	}
 
 
@@ -136,15 +137,17 @@ public final class ApiJson {
 
 	/** 他人に見せてよいユーザー情報(メールアドレスは入れない) */
 	public static String publicUser(User u) {
-		return "{\"id\":" + u.getId()
-				+ ",\"displayName\":" + str(u.getUser_Name())
-				+ ",\"bio\":" + str(u.getBio())
-				+ ",\"iconPath\":" + str(u.getIconPath())
-				+ ",\"type\":" + str(u.getType().getKey())
-				+ ",\"followingCount\":" + u.getFollowingCount()
-				+ ",\"followerCount\":" + u.getFollowerCount()
-				+ ",\"postCount\":" + u.getPostCount() + "}";
+	    return "{\"id\":" + u.getId()
+	            + ",\"displayName\":" + str(u.getUser_Name())
+	            + ",\"bio\":" + str(u.getBio())
+	            + ",\"iconPath\":" + str(u.getIconPath())
+	            + ",\"backgroundPath\":" + str(u.getBackgroundPath()) // ✅ 追加
+	            + ",\"type\":" + str(u.getType().getKey())
+	            + ",\"followingCount\":" + u.getFollowingCount()
+	            + ",\"followerCount\":" + u.getFollowerCount()
+	            + ",\"postCount\":" + u.getPostCount() + "}";
 	}
+
 
 	
 	

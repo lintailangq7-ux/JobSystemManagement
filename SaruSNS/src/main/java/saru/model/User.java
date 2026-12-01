@@ -13,12 +13,14 @@ public class User {
 	private String user_name;
 	private String bio;
 	private String iconPath;  // ✅ 追加
+	private String backgroundPath;
 	private AccountType type;
 	private long createdAt;
 	private int followingCount;
 	private int followerCount;
 	private int postCount;
 	private boolean followedByViewer;
+
 
 	public int getId() { return id; }
 	public void setId(int id) { this.id = id; }
@@ -35,6 +37,10 @@ public class User {
 	// ✅ アイコンパス：getter/setter追加
 	public String getIconPath() { return iconPath; }
 	public void setIconPath(String iconPath) { this.iconPath = iconPath; }
+	
+
+	public String getBackgroundPath() { return backgroundPath; }
+	public void setBackgroundPath(String backgroundPath) { this.backgroundPath = backgroundPath; }
 
 	public AccountType getType() { return type; }
 	public void setType(AccountType type) { this.type = type; }

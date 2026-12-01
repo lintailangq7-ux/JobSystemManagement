@@ -86,47 +86,54 @@ public final class UserDao {
 		}
 	}
 	
-	public static boolean updateProfile(int id, String displayName, String bio, LocalDate birthday, String iconPath) throws SQLException {
-		try (Connection conn = Db.get()) {
-			StringBuilder sql = new StringBuilder("UPDATE users SET ");
-			List<Object> params = new ArrayList<>();
-			boolean first = true;
+	public static boolean updateProfile(int id, String displayName, String bio, LocalDate birthday, String iconPath, String backgroundPath) throws SQLException {
+	    try (Connection conn = Db.get()) {
+	        StringBuilder sql = new StringBuilder("UPDATE users SET ");
+	        List<Object> params = new ArrayList<>();
+	        boolean first = true;
 
-			if (displayName != null) {
-				sql.append("user_name = ?");
-				params.add(displayName);
-				first = false;
-			}
-			if (bio != null) {
-				if (!first) sql.append(", ");
-				sql.append("bio = ?");
-				params.add(bio);
-				first = false;
-			}
-			if (birthday != null) {
+	        if (displayName != null) {
+	            sql.append("user_name = ?");
+	            params.add(displayName);
+	            first = false;
+	        }
+	        if (bio != null) {
+	            if (!first) sql.append(", ");
+	            sql.append("bio = ?");
+	            params.add(bio);
+	            first = false;
+	        }
+	        if (birthday != null) {
 	            if (!first) sql.append(", ");
 	            sql.append("birthday = ?");
 	            params.add(birthday);
 	            first = false;
 	        }
-			if (iconPath != null) {
-				if (!first) sql.append(", ");
-				sql.append("icon_path = ?");
-				params.add(iconPath);
-			}
+	        if (iconPath != null) {
+	            if (!first) sql.append(", ");
+	            sql.append("icon_path = ?");
+	            params.add(iconPath);
+	            first = false;
+	        }
+	        if (backgroundPath != null) {
+	            if (!first) sql.append(", ");
+	            sql.append("background_path = ?");
+	            params.add(backgroundPath);
+	        }
 
-			if (params.isEmpty()) return false;
-			sql.append(" WHERE id = ?");
-			params.add(id);
+	        if (params.isEmpty()) return false;
+	        sql.append(" WHERE id = ?");
+	        params.add(id);
 
-			try (PreparedStatement ps = conn.prepareStatement(sql.toString())) {
-				for (int i = 0; i < params.size(); i++) {
-					ps.setObject(i + 1, params.get(i));
-				}
-				return ps.executeUpdate() > 0;
-			}
-		}
+	        try (PreparedStatement ps = conn.prepareStatement(sql.toString())) {
+	            for (int i = 0; i < params.size(); i++) {
+	                ps.setObject(i + 1, params.get(i));
+	            }
+	            return ps.executeUpdate() > 0;
+	        }
+	    }
 	}
+
 
 
 	
@@ -152,6 +159,21 @@ public final class UserDao {
 				}
 			}
 		}
+	}
+	
+	public static String findBackgroundPathById(int userId) throws SQLException {
+	    try (Connection conn = Db.get()) {
+	        String sql = "SELECT background_path FROM users WHERE id = ?";
+	        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+	            ps.setInt(1, userId);
+	            try (ResultSet rs = ps.executeQuery()) {
+	                if (rs.next()) {
+	                    return rs.getString("background_path");
+	                }
+	                return null;
+	            }
+	        }
+	    }
 	}
 
 	/** フォローしていれば外し、していなければフォローする */
@@ -185,19 +207,20 @@ public final class UserDao {
 	}
 
 	private static User map(ResultSet rs) throws SQLException {
-		User u = new User();
-		u.setId(rs.getInt("id"));
-		u.setUser_Mail(rs.getString("user_mail"));
-		u.setUser_Name(rs.getString("user_name"));
-		u.setBio(rs.getString("bio"));
-		u.setIconPath(rs.getString("icon_path"));  // ✅ 追加！
-		u.setType(AccountType.of(rs.getString("account_type")));
-		u.setCreatedAt(rs.getTimestamp("created_at").getTime());
-		u.setFollowingCount(rs.getInt("following_count"));
-		u.setFollowerCount(rs.getInt("follower_count"));
-		u.setPostCount(rs.getInt("post_count"));
-		u.setFollowedByViewer(rs.getBoolean("followed"));
-		return u;
+	    User u = new User();
+	    u.setId(rs.getInt("id"));
+	    u.setUser_Mail(rs.getString("user_mail"));
+	    u.setUser_Name(rs.getString("user_name"));
+	    u.setBio(rs.getString("bio"));
+	    u.setIconPath(rs.getString("icon_path"));
+	    u.setBackgroundPath(rs.getString("background_path")); // ✅ 追加
+	    u.setType(AccountType.of(rs.getString("account_type")));
+	    u.setCreatedAt(rs.getTimestamp("created_at").getTime());
+	    u.setFollowingCount(rs.getInt("following_count"));
+	    u.setFollowerCount(rs.getInt("follower_count"));
+	    u.setPostCount(rs.getInt("post_count"));
+	    u.setFollowedByViewer(rs.getBoolean("followed"));
+	    return u;
 	}
 
 

@@ -27,6 +27,7 @@ public final class Db {
 		  bio VARCHAR(300) NULL,
 		  birthday DATE NULL,
 		  icon_path VARCHAR(255) NULL,
+		  background_path VARCHAR(255) NULL,
 		  account_type ENUM('mizaru','iwazaru','kikazaru') NOT NULL,
 		  created_at DATETIME DEFAULT CURRENT_TIMESTAMP
 		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",

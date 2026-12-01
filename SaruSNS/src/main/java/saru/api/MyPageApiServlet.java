@@ -137,55 +137,90 @@ public class MyPageApiServlet extends HttpServlet {
 		boolean multipart = ct != null && ct.toLowerCase(Locale.ROOT).startsWith("multipart/");
 		byte[] iconData = null;
 		String iconExt = null;
+		byte[] bgData = null;
+		String bgExt = null;
 		if (multipart) {
-			Part iconPart;
-			try {
-				iconPart = req.getPart("icon");
-			} catch (IllegalStateException e) { // @MultipartConfig の上限を超えた
-				ApiJson.error(res, 413, "アイコン画像は5MBまでです");
-				return;
-			}
-			if (iconPart != null && iconPart.getSize() > 0) {
-				iconData = iconPart.getInputStream().readAllBytes();
-				if (iconData.length > MAX_ICON) {
-					ApiJson.error(res, 400, "アイコン画像は5MBまでです");
-					return;
-				}
-				iconExt = imageExtension(iconData); // ファイルの中身で確認する
-				if (iconExt == null) {
-					ApiJson.error(res, 400, "アイコン画像は jpg / png / gif のみ使えます");
-					return;
-				}
-			}
+		    Part iconPart;
+		    Part bgPart;
+		    try {
+		        iconPart = req.getPart("icon");
+		        bgPart = req.getPart("background");
+		    } catch (IllegalStateException e) {
+		        ApiJson.error(res, 413, "画像は5MBまでです");
+		        return;
+		    }
+		    if (iconPart != null && iconPart.getSize() > 0) {
+		        iconData = iconPart.getInputStream().readAllBytes();
+		        if (iconData.length > MAX_ICON) {
+		            ApiJson.error(res, 400, "アイコン画像は5MBまでです");
+		            return;
+		        }
+		        iconExt = imageExtension(iconData);
+		        if (iconExt == null) {
+		            ApiJson.error(res, 400, "アイコン画像は jpg / png / gif のみ使えます");
+		            return;
+		        }
+		    }
+		    // ✅ 背景画像の処理を追加
+		    if (bgPart != null && bgPart.getSize() > 0) {
+		        bgData = bgPart.getInputStream().readAllBytes();
+		        if (bgData.length > MAX_ICON) {
+		            ApiJson.error(res, 400, "背景画像は5MBまでです");
+		            return;
+		        }
+		        bgExt = imageExtension(bgData);
+		        if (bgExt == null) {
+		            ApiJson.error(res, 400, "背景画像は jpg / png / gif のみ使えます");
+		            return;
+		        }
+		    }
 		}
 
-		Path newIcon = null; // 新しく保存したファイル(失敗したら消す)
+		Path newIcon = null;
+		Path newBg = null;
 		try {
-			String iconPath = null;
-			if (iconData != null) {
-				newIcon = newFile("icons", iconExt); // フォルダは、ここで作る
-				Files.write(newIcon, iconData);
-				iconPath = newIcon.getFileName().toString(); // DBには、ファイル名だけ
-			}
+		    String iconPath = null;
+		    String bgPath = null;
+		    if (iconData != null) {
+		        newIcon = newFile("icons", iconExt);
+		        Files.write(newIcon, iconData);
+		        iconPath = newIcon.getFileName().toString();
+		    }
+		    // ✅ 背景画像を保存
+		    if (bgData != null) {
+		        newBg = newFile("backgrounds", bgExt);
+		        Files.write(newBg, bgData);
+		        bgPath = newBg.getFileName().toString();
+		    }
 
-			// ③ DBを更新する。成功したあとで、古いアイコンを消す
-			String oldIcon = UserDao.findIconPathById(userId);
-			if (!UserDao.updateProfile(userId, displayName, bio, birthday, iconPath)) {
-				deleteQuietly(newIcon);
-				ApiJson.error(res, 404, "更新に失敗しました");
-				return;
-			}
-			if (newIcon != null && oldIcon != null && !oldIcon.isBlank()) {
-				Path dir = uploadRoot.resolve("icons").normalize();
-				Path old = dir.resolve(oldIcon).normalize();
-				if (old.startsWith(dir)) deleteQuietly(old);
-			}
+		    // ✅ DB更新：背景パスも渡す
+		    String oldIcon = UserDao.findIconPathById(userId);
+		    String oldBg = UserDao.findBackgroundPathById(userId);
+		    if (!UserDao.updateProfile(userId, displayName, bio, birthday, iconPath, bgPath)) {
+		        deleteQuietly(newIcon);
+		        deleteQuietly(newBg);
+		        ApiJson.error(res, 404, "更新に失敗しました");
+		        return;
+		    }
+		    // ✅ 古いアイコン削除
+		    if (newIcon != null && oldIcon != null && !oldIcon.isBlank()) {
+		        Path dir = uploadRoot.resolve("icons").normalize();
+		        Path old = dir.resolve(oldIcon).normalize();
+		        if (old.startsWith(dir)) deleteQuietly(old);
+		    }
+		    // ✅ 古い背景画像削除
+		    if (newBg != null && oldBg != null && !oldBg.isBlank()) {
+		        Path dir = uploadRoot.resolve("backgrounds").normalize();
+		        Path old = dir.resolve(oldBg).normalize();
+		        if (old.startsWith(dir)) deleteQuietly(old);
+		    }
 
-			User updated = UserDao.findById(userId, userId);
-			ApiJson.write(res, 200, "{\"ok\":true,\"user\":" + ApiJson.user(updated) + "}");
+		    User updated = UserDao.findById(userId, userId);
+		    ApiJson.write(res, 200, "{\"ok\":true,\"user\":" + ApiJson.user(updated) + "}");
 		} catch (SQLException | IOException | RuntimeException e) {
-			deleteQuietly(newIcon); // 失敗したときは、新しいファイルも消す
-			throw new ServletException(e);
+		    deleteQuietly(newIcon);
+		    deleteQuietly(newBg);
+		    throw new ServletException(e);
 		}
 	}
 
