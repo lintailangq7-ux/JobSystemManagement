@@ -103,7 +103,7 @@ public class CommentAPI extends HttpServlet {
 		}
 
 		try {
-			if (PostDao.findById(userId, postId) == null) { // 見てはいけない投稿にはコメントさせない
+			if (PostDao.findById(userId, postId) == null) { // 見てはいけない投稿にはコメントさせないｓ
 				ApiJson.error(res, 404, "投稿が見つかりません");
 				return;
 			}

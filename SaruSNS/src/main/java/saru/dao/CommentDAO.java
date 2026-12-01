@@ -37,7 +37,7 @@ public final class CommentDAO {
 		}
 	}
 
-	/** コメント作成。作ったコメントの id を返す */
+	/** コメント作成。作ったコメントの id を返す ｓ*/
 	public static int create(int postId, int userId, String body) throws SQLException {
 		String sql = "INSERT INTO comments (post_id, user_id, body) VALUES (?, ?, ?)";
 		try (Connection conn = Db.get();
