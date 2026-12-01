@@ -142,7 +142,22 @@ public final class Db {
 		  FOREIGN KEY (comment_id) REFERENCES comments(id) ON DELETE CASCADE,
 		  FOREIGN KEY (user_id)    REFERENCES users(id)    ON DELETE CASCADE,
 		  INDEX idx_comment_likes_user (user_id)
-		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"""
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
+		"""
+		CREATE TABLE search_history (
+	     id INT AUTO_INCREMENT PRIMARY KEY,
+		 user_id INT NOT NULL,
+		 type ENUM('text','voice','image') NOT NULL,
+		 keyword VARCHAR(100) NULL,
+		 file_path VARCHAR(255) NULL,
+		 duration_sec INT NULL,
+		 dhash BIGINT NULL,
+		 mfcc TEXT NULL,
+		 searched_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+		 FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+		  UNIQUE KEY uq_search_user_type_keyword (user_id, type, keyword),
+		  INDEX idx_search_history_recent (user_id, searched_at)
+	   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;"""
 	};
 	private Db() {}
 
