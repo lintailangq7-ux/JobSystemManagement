@@ -1,12 +1,10 @@
 package saru.api;
 
 import java.io.IOException;
-import java.io.PrintWriter;
+import java.sql.SQLException;
 import java.time.Duration;
 import java.time.LocalDateTime;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.WebServlet;
@@ -15,148 +13,104 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import saru.dao.CommentDAO;
+import saru.dao.PostDao;
 import saru.model.Comment;
-import saru.model.CommentLike;
 
 /**
- * コメントAPI
- *  GET  /api/comment?Post_id=1&user_id=1   コメント一覧(user_id は省略可)
- *  POST /api/comment  Post_id, user_id, body   コメントを保存
- * ログイン確認は ApiFilter に任せる
+ * コメントAPI(ログイン確認と user_id の取り出しは ApiFilter に任せる)
+ *  GET  /api/comment?Post_id=1   コメント一覧
+ *  POST /api/comment             Post_id, body を送ってコメントを保存
  */
 @WebServlet("/api/comment")
 public class CommentAPI extends HttpServlet {
 	private static final long serialVersionUID = 1L;
 
-	// ★ Chrome(Flutter Web)から呼べるようにする設定(開発用。setHeader なので重複しない)
-	private static void allowCors(HttpServletResponse response) {
-		response.setHeader("Access-Control-Allow-Origin", "*");
-		response.setHeader("Access-Control-Allow-Headers", "Authorization, Content-Type");
-		response.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-	}
-
-	@Override
-	protected void doOptions(HttpServletRequest request, HttpServletResponse response)
-			throws ServletException, IOException {
-		allowCors(response);
-		response.setStatus(HttpServletResponse.SC_NO_CONTENT);
-	}
+	private static final int MAX_BODY = 500; // comments.body は varchar(500)
 
 	// ---------- コメント一覧 ----------
 	@Override
-	protected void doGet(HttpServletRequest request, HttpServletResponse response)
-			throws ServletException, IOException {
-		request.setCharacterEncoding("UTF-8");
-		allowCors(response);
-		response.setContentType("application/json");
-		response.setCharacterEncoding("UTF-8");
-		PrintWriter out = response.getWriter();
-
-		int Post_id;
-		try {
-			Post_id = Integer.parseInt(request.getParameter("Post_id"));
-		} catch (NumberFormatException e) {
-			Post_id = 0;
-		}
-		if (Post_id == 0) {
-			response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-			out.print("{\"error\":\"Post_id が正しくありません\"}");
+	protected void doGet(HttpServletRequest req, HttpServletResponse res) throws ServletException, IOException {
+		Integer viewerId = (Integer) req.getAttribute("apiUserId");
+		if (viewerId == null) {
+			ApiJson.error(res, 401, "ログインが必要です");
 			return;
 		}
 
-		// 見ている人のID(省略したら 0 = 誰もいいねしていない扱い)
-		int viewerId;
+		int postId;
 		try {
-			viewerId = Integer.parseInt(request.getParameter("user_id"));
+			postId = Integer.parseInt(req.getParameter("Post_id"));
 		} catch (NumberFormatException e) {
-			viewerId = 0;
-		}
-
-		System.out.println("[CommentAPI] コメント一覧 Post_id=" + Post_id + " viewer=" + viewerId);
-		CommentDAO DAO = new CommentDAO();
-		List<Comment> commentList = DAO.findCommentList(Post_id);
-		if (commentList == null) {
-			response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-			out.print("{\"error\":\"コメントの取得に失敗しました\"}");
+			ApiJson.error(res, 400, "Post_id が正しくありません");
 			return;
 		}
 
-		Map<Integer, String> names = new HashMap<>(); // 同じ人の名前を何度も調べない
-		out.print("[");
-		for (int i = 0; i < commentList.size(); i++) {
-			Comment c = commentList.get(i);
-			if (i > 0) out.print(",");
-
-			String name = names.get(c.getUser_id());
-			if (name == null) {
-				name = DAO.findUserName(c.getUser_id());
-				names.put(c.getUser_id(), name);
+		try {
+			// 見てはいけない投稿のコメントは見せない
+			if (PostDao.findById(viewerId, postId) == null) {
+				ApiJson.error(res, 404, "投稿が見つかりません");
+				return;
 			}
+			List<Comment> list = CommentDAO.findCommentList(viewerId, postId);
 
-			// いいねの数と、見ている人がいいね済みか
-			int likeCount = 0;
-			boolean liked = false;
-			List<CommentLike> likes = DAO.findCommentLikes(c.getId());
-			if (likes != null) {
-				likeCount = likes.size();
-				for (CommentLike l : likes) {
-					if (l.getUser_id() == viewerId) liked = true;
-				}
+			StringBuilder json = new StringBuilder("[");
+			for (int i = 0; i < list.size(); i++) {
+				Comment c = list.get(i);
+				if (i > 0) json.append(",");
+				json.append("{\"id\":").append(c.getId())
+					.append(",\"post_id\":").append(c.getPost_id())
+					.append(",\"user_id\":").append(c.getUser_id())
+					.append(",\"userName\":").append(quote(c.getAuthor_user_name()))
+					.append(",\"body\":").append(quote(c.getBody()))
+					.append(",\"created_at\":").append(quote(String.valueOf(c.getCreated_at())))
+					.append(",\"timeAgo\":").append(quote(timeAgo(c.getCreated_at())))
+					.append(",\"likeCount\":").append(c.getLike_count())
+					.append(",\"liked\":").append(c.isLiked())
+					.append("}");
 			}
-
-			out.print("{\"id\":" + c.getId()
-					+ ",\"post_id\":" + c.getPost_id()
-					+ ",\"user_id\":" + c.getUser_id()
-					+ ",\"userName\":" + quote(name)
-					+ ",\"body\":" + quote(c.getBody())
-					+ ",\"created_at\":" + quote(String.valueOf(c.getCreated_at()))
-					+ ",\"timeAgo\":" + quote(timeAgo(c.getCreated_at()))
-					+ ",\"likeCount\":" + likeCount
-					+ ",\"liked\":" + liked + "}");
+			json.append("]");
+			ApiJson.write(res, 200, json.toString());
+		} catch (SQLException e) {
+			throw new ServletException(e);
 		}
-		out.print("]");
 	}
 
 	// ---------- コメントを保存 ----------
 	@Override
-	protected void doPost(HttpServletRequest request, HttpServletResponse response)
-			throws ServletException, IOException {
-		request.setCharacterEncoding("UTF-8");
-		allowCors(response);
-		response.setContentType("application/json");
-		response.setCharacterEncoding("UTF-8");
-		PrintWriter out = response.getWriter();
+	protected void doPost(HttpServletRequest req, HttpServletResponse res) throws ServletException, IOException {
+		req.setCharacterEncoding("UTF-8");
+		Integer userId = (Integer) req.getAttribute("apiUserId");
+		if (userId == null) {
+			ApiJson.error(res, 401, "ログインが必要です");
+			return;
+		}
 
-		int Post_id;
-		int user_id;
+		int postId;
 		try {
-			Post_id = Integer.parseInt(request.getParameter("Post_id"));
-			user_id = Integer.parseInt(request.getParameter("user_id"));
+			postId = Integer.parseInt(req.getParameter("Post_id"));
 		} catch (NumberFormatException e) {
-			response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-			out.print("{\"error\":\"Post_id と user_id を指定してください\"}");
-			return;
-		}
-		String body = request.getParameter("body");
-		if (body == null || body.trim().isEmpty()) {
-			response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-			out.print("{\"error\":\"コメントを入力してください\"}");
-			return;
-		}
-		body = body.trim();
-		if (body.length() > 500) { // comments.body は varchar(500)
-			response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-			out.print("{\"error\":\"コメントは500文字までです\"}");
+			ApiJson.error(res, 400, "Post_id を指定してください");
 			return;
 		}
 
-		System.out.println("[CommentAPI] コメント保存 Post_id=" + Post_id + " user_id=" + user_id);
-		if (new CommentDAO().addComment(Post_id, user_id, body)) {
-			response.setStatus(HttpServletResponse.SC_CREATED);
-			out.print("{\"ok\":true}");
-		} else {
-			response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-			out.print("{\"error\":\"コメントを保存できませんでした\"}");
+		String body = trim(req.getParameter("body"));
+		if (body.isEmpty()) {
+			ApiJson.error(res, 400, "コメントを入力してください");
+			return;
+		}
+		if (body.codePointCount(0, body.length()) > MAX_BODY) {
+			ApiJson.error(res, 400, "コメントは" + MAX_BODY + "文字までです");
+			return;
+		}
+
+		try {
+			if (PostDao.findById(userId, postId) == null) { // 見てはいけない投稿にはコメントさせない
+				ApiJson.error(res, 404, "投稿が見つかりません");
+				return;
+			}
+			int id = CommentDAO.create(postId, userId, body);
+			ApiJson.write(res, 201, "{\"id\":" + id + "}");
+		} catch (SQLException e) {
+			throw new ServletException(e);
 		}
 	}
 
@@ -187,5 +141,9 @@ public class CommentAPI extends HttpServlet {
 			}
 		}
 		return sb.append("\"").toString();
+	}
+
+	private static String trim(String s) {
+		return s == null ? "" : s.trim();
 	}
 }
