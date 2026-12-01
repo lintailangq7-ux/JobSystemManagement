@@ -5,6 +5,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.SQLException;
+import java.time.LocalDate;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
@@ -91,6 +92,8 @@ public class MyPageApiServlet extends HttpServlet {
 	protected void doPost(HttpServletRequest req, HttpServletResponse res) throws ServletException, IOException {
 		req.setCharacterEncoding("UTF-8");
 		Integer userId = (Integer) req.getAttribute("apiUserId");
+		
+		
 		if (userId == null) {
 			ApiJson.error(res, 401, "ログインが必要です");
 			return;
@@ -104,6 +107,16 @@ public class MyPageApiServlet extends HttpServlet {
 
 		String displayName = trim(req.getParameter("displayName"));
 		String bio = trim(req.getParameter("bio"));
+		String birthdayStr = req.getParameter("birthday");
+		LocalDate birthday = null;
+		if (birthdayStr != null && !birthdayStr.isEmpty()) {
+		    // T以降の時間部分を削除
+		    if (birthdayStr.contains("T")) {
+		        birthdayStr = birthdayStr.split("T")[0];
+		    }
+		    birthday = LocalDate.parse(birthdayStr);
+		}
+
 
 		// ① 先に入力を確認する(ファイルを保存する前に)
 		if (displayName == null || displayName.isBlank()) {
@@ -157,7 +170,7 @@ public class MyPageApiServlet extends HttpServlet {
 
 			// ③ DBを更新する。成功したあとで、古いアイコンを消す
 			String oldIcon = UserDao.findIconPathById(userId);
-			if (!UserDao.updateProfile(userId, displayName, bio, iconPath)) {
+			if (!UserDao.updateProfile(userId, displayName, bio, birthday, iconPath)) {
 				deleteQuietly(newIcon);
 				ApiJson.error(res, 404, "更新に失敗しました");
 				return;

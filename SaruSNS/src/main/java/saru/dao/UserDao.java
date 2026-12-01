@@ -6,6 +6,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.SQLIntegrityConstraintViolationException;
 import java.sql.Statement;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -85,7 +86,7 @@ public final class UserDao {
 		}
 	}
 	
-	public static boolean updateProfile(int id, String displayName, String bio, String iconPath) throws SQLException {
+	public static boolean updateProfile(int id, String displayName, String bio, LocalDate birthday, String iconPath) throws SQLException {
 		try (Connection conn = Db.get()) {
 			StringBuilder sql = new StringBuilder("UPDATE users SET ");
 			List<Object> params = new ArrayList<>();
@@ -102,6 +103,12 @@ public final class UserDao {
 				params.add(bio);
 				first = false;
 			}
+			if (birthday != null) {
+	            if (!first) sql.append(", ");
+	            sql.append("birthday = ?");
+	            params.add(birthday);
+	            first = false;
+	        }
 			if (iconPath != null) {
 				if (!first) sql.append(", ");
 				sql.append("icon_path = ?");
