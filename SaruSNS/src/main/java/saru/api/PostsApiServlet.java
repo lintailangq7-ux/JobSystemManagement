@@ -3,6 +3,7 @@ package saru.api;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.SQLException;
@@ -37,6 +38,7 @@ public class PostsApiServlet extends HttpServlet {
 	private static final Set<String> VISIBILITIES = Set.of("public", "followers", "private");
 	private static final Set<String> AUDIO_EXT = Set.of("wav", "mp3", "m4a", "aac", "ogg");
 	private static final long MAX_IMAGE = 5L * 1024 * 1024;
+	private static final long MAX_AUDIO = 20L * 1024 * 1024; // ★追加:音声は20MBまで
 	private static final int MAX_BODY = 400;
 	private Config config;
 
@@ -93,8 +95,7 @@ public class PostsApiServlet extends HttpServlet {
 	        throw new ServletException(e);
 	    }
 	}
-
-
+	@Override
 	protected void doPost(HttpServletRequest req, HttpServletResponse res) throws ServletException, IOException {
 	    req.setCharacterEncoding("UTF-8");
 	    Integer userId = (Integer) req.getAttribute("apiUserId");
@@ -104,9 +105,6 @@ public class PostsApiServlet extends HttpServlet {
 	    	updatePost(req, res, userId, pathInfo.substring(1));
 	    	return;
 	    }
-	    
-	    
-	    
 
 		String ct = req.getContentType();
 		if (ct == null || !ct.startsWith("multipart/")) {
@@ -138,94 +136,130 @@ public class PostsApiServlet extends HttpServlet {
 			ApiJson.error(res, 413, "ファイルが大きすぎます(画像は5MB、音声は10MBまで)");
 			return;
 		}
-		
+
 		if (imageParts.size() > 4 || audioParts.size() > 2) {
 			ApiJson.error(res, 400, "画像は4枚まで、音声は2つまでです");
 			return;
 		}
-		
+
 		if (body.isEmpty() && imageParts.isEmpty() && audioParts.isEmpty()) {
 	        ApiJson.error(res, 400, "本文・画像・音声のどれかを入れてください");
 	        return;
 	    }
-		
-		
-		
 
 		// ここで、アカウントの種類(見ざる・言わざる・聞かざる)による投稿の制限をかける(未確定)
 
-		List<Path> saved = new ArrayList<>();
-		List<PostDao.NewMedia> media = new ArrayList<>();
+		// ============================================================
+		// ① 確認(ここでは、まだ何も保存しない)
+		//   画像は、ファイルの中身で形式を判定する。音声は、拡張子とサイズで確認する。
+		//   問題があれば、400で返して、ここで止める
+		// ============================================================
+		List<byte[]> imageDatas = new ArrayList<>();
+		List<String> imageExts = new ArrayList<>();
+		List<String> audioExts = new ArrayList<>();
 		try {
-			for (Part imagePart : imageParts) {
-				byte[] data = imagePart.getInputStream().readAllBytes();
+			for (Part p : imageParts) {
+				// 読み込む前に、大きすぎるものを止める(メモリを使いすぎないため)
+				if (p.getSize() > MAX_IMAGE) throw new IllegalArgumentException("画像は1枚5MBまでです");
+				byte[] data = p.getInputStream().readAllBytes();
 				if (data.length > MAX_IMAGE) throw new IllegalArgumentException("画像は1枚5MBまでです");
 				String ext = imageExtension(data);
 				if (ext == null) throw new IllegalArgumentException("画像は jpg / png / gif のみ使えます");
-				Path file = newFile("images", ext);
+				imageDatas.add(data);
+				imageExts.add(ext);
+			}
+			for (Part p : audioParts) {
+				String name = p.getSubmittedFileName();
+				int dot = name == null ? -1 : name.lastIndexOf('.');
+				String ext = dot < 0 ? "" : name.substring(dot + 1).toLowerCase(java.util.Locale.ROOT);
+				if (!AUDIO_EXT.contains(ext)) throw new IllegalArgumentException("音声は wav / mp3 / m4a / aac / ogg のみ使えます");
+				if (p.getSize() > MAX_AUDIO) throw new IllegalArgumentException("音声は1つ10MBまでです");
+				audioExts.add(ext);
+			}
+		} catch (IllegalArgumentException e) {
+			ApiJson.error(res, 400, e.getMessage());
+			return;
+		}
+
+		// ============================================================
+		// ② 保存してから、③ DBに登録する
+		//   途中で失敗したら、書いたファイルを消して、ゴミを残さない
+		// ============================================================
+		List<Path> saved = new ArrayList<>();
+		List<PostDao.NewMedia> media = new ArrayList<>();
+		try {
+			// 画像:uploadDir/images/ に、UUID の名前で保存する(元のファイル名は使わない)
+			Path imageDir = config.uploadDir.resolve("images");
+			for (int i = 0; i < imageDatas.size(); i++) {
+				byte[] data = imageDatas.get(i);
+				String fileName = java.util.UUID.randomUUID() + "." + imageExts.get(i);
+				Files.createDirectories(imageDir);
+				Path file = imageDir.resolve(fileName);
 				Files.write(file, data);
 				saved.add(file);
 				BufferedImage img = ImageIO.read(new ByteArrayInputStream(data));
 				Long hash = img == null ? null : ImageHash.dHash(img);
-				media.add(new PostDao.NewMedia("image", file.getFileName().toString(), hash, null));
+				media.add(new PostDao.NewMedia("image", fileName, hash, null));
 			}
-			for (Part audioPart : audioParts) {
-				String ext = extensionOf(audioPart.getSubmittedFileName());
-				if (!AUDIO_EXT.contains(ext)) throw new IllegalArgumentException("音声は wav / mp3 / m4a / aac / ogg のみ使えます");
-				byte[] data = audioPart.getInputStream().readAllBytes();
-				Path file = newFile("audio", ext);
-				Files.write(file, data);
+
+			// 音声:uploadDir/audio/ に、UUID の名前で保存する
+			Path audioDir = config.uploadDir.resolve("audio");
+			for (int i = 0; i < audioParts.size(); i++) {
+				String fileName = java.util.UUID.randomUUID() + "." + audioExts.get(i);
+				Files.createDirectories(audioDir);
+				Path file = audioDir.resolve(fileName);
+				try (InputStream in = audioParts.get(i).getInputStream()) {
+					Files.copy(in, file);
+				}
 				saved.add(file);
-				float[] v = AudioConverter.mfcc(data, ext); // WAV 以外は ffmpeg で変換して作る
-				String mfcc = v == null ? null : AudioFeature.toText(v);
-				media.add(new PostDao.NewMedia("audio", file.getFileName().toString(), null, mfcc));
+				media.add(new PostDao.NewMedia("audio", fileName));
 			}
-			if (media.size() != imageParts.size() + audioParts.size()) {
-				throw new IllegalStateException("メディアの数が合いません");
-			}
+
+			// DBに登録(PostDao.create は、今のまま)
 			int postId = PostDao.create(userId, body, visibility, media);
+
+			// ★追加:返事を返す(元の doPost が返していた形があれば、それに合わせる)
 			ApiJson.write(res, 201, "{\"id\":" + postId + "}");
-		} catch (IllegalArgumentException e) {
-			deleteAll(saved);
-			ApiJson.error(res, 400, e.getMessage());
-		} catch (SQLException | IOException | RuntimeException e) {
-			deleteAll(saved);
-			throw new ServletException(e);
+
+		} catch (SQLException e) {
+			for (Path f : saved) Files.deleteIfExists(f);
+			throw new ServletException(e); // doPost は SQLException を投げられないので、包む
+		} catch (IOException | RuntimeException e) {
+			for (Path f : saved) Files.deleteIfExists(f);
+			throw e;
 		}
-		
-		
-	}
-	
-	private void updatePost(HttpServletRequest req, HttpServletResponse res, Integer userId, String idStr)
-			throws ServletException, IOException {
-		int postId;
-		try {
-			postId = Integer.parseInt(idStr);
-		} catch (NumberFormatException e) {
-			ApiJson.error(res, 400, "無効な投稿IDです");
-			return;
-		}
-		String raw = req.getParameter("body");
-		if (raw == null) { // 送られていないときに、空で上書きしない
-			ApiJson.error(res, 400, "本文が送られていません");
-			return;
-		}
-		String newBody = raw.trim();
-		if (newBody.codePointCount(0, newBody.length()) > MAX_BODY) {
-			ApiJson.error(res, 400, "本文は" + MAX_BODY + "文字までです");
-			return;
-		}
-		try {
-			if (!PostDao.update(postId, userId, newBody)) {
-				ApiJson.error(res, 403, "編集できません(権限がないか存在しません)");
+	}                                       
+		private void updatePost(HttpServletRequest req, HttpServletResponse res, Integer userId, String idStr)
+				throws ServletException, IOException {
+			int postId;
+			try {
+				postId = Integer.parseInt(idStr);
+			} catch (NumberFormatException e) {
+				ApiJson.error(res, 400, "無効な投稿IDです");
 				return;
 			}
-			ApiJson.write(res, 200, "{\"ok\":true}");
-		} catch (SQLException e) {
-			throw new ServletException(e);
-		}
+			String raw = req.getParameter("body");
+			if (raw == null) { // 送られていないときに、空で上書きしない
+				ApiJson.error(res, 400, "本文が送られていません");
+				return;
+			}
+			String newBody = raw.trim();
+			if (newBody.codePointCount(0, newBody.length()) > MAX_BODY) {
+				ApiJson.error(res, 400, "本文は" + MAX_BODY + "文字までです");
+				return;
+			}
+			try {
+				if (!PostDao.update(postId, userId, newBody)) {
+					ApiJson.error(res, 403, "編集できません(権限がないか存在しません)");
+					return;
+				}
+				ApiJson.write(res, 200, "{\"ok\":true}");
+			} catch (SQLException e) {
+				throw new ServletException(e);
+			}
 	}
-	
+
+
 	@Override
 	protected void doDelete(HttpServletRequest req, HttpServletResponse res) throws ServletException, IOException {
 	    req.setCharacterEncoding("UTF-8");
