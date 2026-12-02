@@ -20,7 +20,6 @@ public final class PostDao {
 			       u.user_name AS author_user_name,
 			       u.user_mail AS author_user_mail,
 			       u.account_type AS author_type,
-			       u.account_type AS author_type,
 			       u.icon_path AS author_icon,			       
 			       (SELECT COUNT(*) FROM likes WHERE post_id = p.id) AS like_count,
 			       EXISTS(SELECT 1 FROM likes WHERE post_id = p.id AND user_id = ?) AS liked,
@@ -55,16 +54,16 @@ public final class PostDao {
 			       SELECT 1 FROM follows f WHERE f.follower_id = ? AND f.followee_id = p.user_id)))
 			""";
 
-	public static List<Post> timeline(int viewerId, boolean homeOnly) throws SQLException {
+ 	public static List<Post> timeline(int viewerId, boolean homeOnly) throws SQLException {
 		if (homeOnly) {
 			return query(SELECT + " WHERE " + VISIBLE + """
-					AND (p.user_id = ? OR p.user_id IN (
-					  SELECT followee_id FROM follows WHERE follower_id = ?))
+					AND p.user_id IN (SELECT followee_id FROM follows WHERE follower_id = ?)
 					ORDER BY p.created_at DESC, p.id DESC LIMIT 100
-					""", viewerId, viewerId, viewerId, viewerId, viewerId);
+					""", viewerId, viewerId, viewerId, viewerId);
 		}
 		return query(SELECT + " WHERE " + VISIBLE
-				+ " ORDER BY p.created_at DESC, p.id DESC LIMIT 100", viewerId, viewerId, viewerId);
+				+ " AND p.user_id <> ? ORDER BY p.created_at DESC, p.id DESC LIMIT 100",
+				viewerId, viewerId, viewerId, viewerId);
 	}
 
 	public static List<Post> byUser(int viewerId, int userId) throws SQLException {

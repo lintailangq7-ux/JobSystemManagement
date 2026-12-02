@@ -113,10 +113,18 @@ public class MyPageApiServlet extends HttpServlet {
 		    // T以降の時間部分を削除
 		    if (birthdayStr.contains("T")) {
 		        birthdayStr = birthdayStr.split("T")[0];
-		    }
-		    birthday = LocalDate.parse(birthdayStr);
+			    try {
+			        birthday = LocalDate.parse(birthdayStr.trim());
+			    } catch (java.time.format.DateTimeParseException e) {
+			        ApiJson.error(res, 400, "生年月日の形式が正しくありません");
+			        return;
+			    }
+			    if (birthday.isAfter(LocalDate.now()) || birthday.isBefore(LocalDate.of(1900, 1, 1))) {
+			        ApiJson.error(res, 400, "生年月日が正しくありません");
+			        return;
+			    }
 		}
-
+	}
 
 		// ① 先に入力を確認する(ファイルを保存する前に)
 		if (displayName == null || displayName.isBlank()) {
