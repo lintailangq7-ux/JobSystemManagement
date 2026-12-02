@@ -145,7 +145,7 @@ public final class Db {
 		  INDEX idx_comment_likes_user (user_id)
 		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
 		"""
-		CREATE TABLE search_history (
+		CREATE TABLE IF NOT EXISTS search_history (
 	     id INT AUTO_INCREMENT PRIMARY KEY,
 		 user_id INT NOT NULL,
 		 type ENUM('text','voice','image') NOT NULL,
