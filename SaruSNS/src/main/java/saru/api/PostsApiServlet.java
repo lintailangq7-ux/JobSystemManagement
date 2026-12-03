@@ -47,11 +47,12 @@ public class PostsApiServlet extends HttpServlet {
 
 	@Override
 	public void init() throws ServletException {
-		try {
-			uploadRoot = Config.load(getServletContext()).uploadDir; // 保存先は uploadDir フィールド
-		} catch (IOException e) {
-			throw new ServletException(e);
-		}
+	    try {
+	        this.config = Config.load(getServletContext());
+	        this.uploadRoot = config.uploadDir;
+	    } catch (IOException e) {
+	        throw new ServletException(e);
+	    }
 	}
 	
 	
@@ -66,14 +67,18 @@ public class PostsApiServlet extends HttpServlet {
 	        
 	        if (path.isEmpty()) {
 	            boolean homeOnly = "true".equals(req.getParameter("homeOnly"));
-	            List<Post> posts = PostDao.timeline(viewerId, homeOnly);
-	           
-	            ApiJson.write(res, 200,
-	                "{\"homeOnly\":" + homeOnly +
-	                ",\"posts\":" + ApiJson.posts(posts, viewerId, viewerType) + "}" // ✅ viewerId を追加
-	            );
-	        
+	            int limit = Math.max(1, Math.min(50, intParam(req.getParameter("limit"), 20))); // 1〜50件(既定は20)
+	            int before = Math.max(0, intParam(req.getParameter("before"), 0));            // この id より古いもの
 
+	            // 1件多く取って、続きがあるかを調べる
+	            List<Post> rows = PostDao.timeline(viewerId, homeOnly, before, limit + 1);
+	            boolean hasMore = rows.size() > limit;
+	            List<Post> posts = hasMore ? rows.subList(0, limit) : rows;
+
+	            ApiJson.write(res, 200,
+	                "{\"homeOnly\":" + homeOnly
+	                + ",\"hasMore\":" + hasMore
+	                + ",\"posts\":" + ApiJson.posts(posts, viewerId, viewerType) + "}");
 	        } else {
 	            // ✅ 詳細取得: /api/posts/{postId}
 	            int postId;
@@ -345,6 +350,14 @@ public class PostsApiServlet extends HttpServlet {
 			} catch (IOException ignored) {
 				// 消せなくても、投稿の結果には影響しない
 			}
+		}
+	}
+	
+	private static int intParam(String s, int def) {
+		try {
+			return s == null ? def : Integer.parseInt(s.trim());
+		} catch (NumberFormatException e) {
+			return def;
 		}
 	}
 

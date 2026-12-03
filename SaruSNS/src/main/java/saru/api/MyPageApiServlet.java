@@ -29,7 +29,7 @@ import saru.dao.UserDao;
 import saru.model.Post;
 import saru.model.User;
 
-@MultipartConfig(maxFileSize = 5 * 1024 * 1024, maxRequestSize = 6 * 1024 * 1024) // アイコンは5MBまで
+@MultipartConfig(maxFileSize = 20 * 1024 * 1024, maxRequestSize = 6 * 1024 * 1024) // アイコンは5MBまで
 @WebServlet("/api/mypage/*")
 public class MyPageApiServlet extends HttpServlet {
 	private static final long serialVersionUID = 1L;
@@ -110,21 +110,20 @@ public class MyPageApiServlet extends HttpServlet {
 		String birthdayStr = req.getParameter("birthday");
 		LocalDate birthday = null;
 		if (birthdayStr != null && !birthdayStr.isEmpty()) {
-		    // T以降の時間部分を削除
 		    if (birthdayStr.contains("T")) {
 		        birthdayStr = birthdayStr.split("T")[0];
-			    try {
-			        birthday = LocalDate.parse(birthdayStr.trim());
-			    } catch (java.time.format.DateTimeParseException e) {
-			        ApiJson.error(res, 400, "生年月日の形式が正しくありません");
-			        return;
-			    }
-			    if (birthday.isAfter(LocalDate.now()) || birthday.isBefore(LocalDate.of(1900, 1, 1))) {
-			        ApiJson.error(res, 400, "生年月日が正しくありません");
-			        return;
-			    }
+		    }
+		    try {
+		        birthday = LocalDate.parse(birthdayStr.trim());
+		    } catch (java.time.format.DateTimeParseException e) {
+		        ApiJson.error(res, 400, "生年月日の形式が正しくありません");
+		        return;
+		    }
+		    if (birthday.isAfter(LocalDate.now()) || birthday.isBefore(LocalDate.of(1900, 1, 1))) {
+		        ApiJson.error(res, 400, "生年月日が正しくありません");
+		        return;
+		    }
 		}
-	}
 
 		// ① 先に入力を確認する(ファイルを保存する前に)
 		if (displayName == null || displayName.isBlank()) {

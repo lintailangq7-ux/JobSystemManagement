@@ -33,37 +33,50 @@ public final class PostDao {
 	public record MediaRow(int id, String type, String fileName) {}
 
 	/** 投稿に付いているメディア(古い順) */
-	public static List<MediaRow> mediaOf(int postId) throws SQLException {
-		String sql = "SELECT id, type, file_path FROM media WHERE post_id = ? ORDER BY id";
+	public static java.util.Map<Integer, List<MediaRow>> mediaOfPosts(List<Integer> postIds) throws SQLException {
+		java.util.Map<Integer, List<MediaRow>> map = new java.util.HashMap<>();
+		if (postIds.isEmpty()) return map;
+		String marks = String.join(",", java.util.Collections.nCopies(postIds.size(), "?"));
+		String sql = "SELECT id, post_id, type, file_path FROM media WHERE post_id IN (" + marks + ") ORDER BY id";
 		try (Connection conn = Db.get(); PreparedStatement ps = conn.prepareStatement(sql)) {
-			ps.setInt(1, postId);
+			for (int i = 0; i < postIds.size(); i++) ps.setInt(i + 1, postIds.get(i));
 			try (ResultSet rs = ps.executeQuery()) {
-				List<MediaRow> list = new ArrayList<>();
-				while (rs.next()) list.add(new MediaRow(rs.getInt("id"), rs.getString("type"), rs.getString("file_path")));
-				return list;
+				while (rs.next()) {
+					map.computeIfAbsent(rs.getInt("post_id"), k -> new ArrayList<>())
+							.add(new MediaRow(rs.getInt("id"), rs.getString("type"), rs.getString("file_path")));
+				}
 			}
 		}
+		return map;
 	}
 
 
 	/** 見ている人が、見てよい投稿だけにする条件。? は2つ(どちらも見ている人の id) */
- static final String VISIBLE = """
+	static final String VISIBLE = """
 			(p.visibility = 'public'
 			 OR p.user_id = ?
 			 OR (p.visibility = 'followers' AND EXISTS (
 			       SELECT 1 FROM follows f WHERE f.follower_id = ? AND f.followee_id = p.user_id)))
 			""";
 
- 	public static List<Post> timeline(int viewerId, boolean homeOnly) throws SQLException {
-		if (homeOnly) {
-			return query(SELECT + " WHERE " + VISIBLE + """
-					AND p.user_id IN (SELECT followee_id FROM follows WHERE follower_id = ?)
-					ORDER BY p.created_at DESC, p.id DESC LIMIT 100
-					""", viewerId, viewerId, viewerId, viewerId);
+	public static List<Post> timeline(int viewerId, boolean homeOnly, int before, int limit) throws SQLException {
+		String scope = homeOnly
+				? " AND p.user_id IN (SELECT followee_id FROM follows WHERE follower_id = ?)" // フォロー中だけ
+				: " AND p.user_id <> ?"; // 自分の投稿は除く
+		StringBuilder sql = new StringBuilder(SELECT + " WHERE " + VISIBLE + scope);
+		List<Object> params = new ArrayList<>(List.of(viewerId, viewerId, viewerId, viewerId));
+		if (before > 0) {
+			sql.append(" AND p.id < ?");
+			params.add(before);
 		}
-		return query(SELECT + " WHERE " + VISIBLE
-				+ " AND p.user_id <> ? ORDER BY p.created_at DESC, p.id DESC LIMIT 100",
-				viewerId, viewerId, viewerId, viewerId);
+		sql.append(" ORDER BY p.id DESC LIMIT ?");
+		params.add(limit);
+		return query(sql.toString(), params.toArray());
+	}
+
+	/** 今までの呼び出しが動くように、残しておく */
+	public static List<Post> timeline(int viewerId, boolean homeOnly) throws SQLException {
+		return timeline(viewerId, homeOnly, 0, 100);
 	}
 
 	public static List<Post> byUser(int viewerId, int userId) throws SQLException {

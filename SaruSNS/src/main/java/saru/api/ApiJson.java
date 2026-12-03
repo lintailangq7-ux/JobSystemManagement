@@ -1,7 +1,9 @@
 package saru.api;
 
 import java.io.IOException;
+import java.sql.SQLException;
 import java.util.List;
+import java.util.Map;
 
 import jakarta.servlet.http.HttpServletResponse;
 
@@ -69,21 +71,68 @@ public final class ApiJson {
 	}
 	
 	
+
+
+
 	public static String posts(List<Post> posts, int viewerId, String viewerType) {
+		// メディアは、全部の投稿の分を、1回の問い合わせで取る
+		Map<Integer, List<PostDao.MediaRow>> media;
+		try {
+			media = PostDao.mediaOfPosts(posts.stream().map(Post::getId).toList());
+		} catch (SQLException e) {
+			System.err.println("メディアの取得に失敗: " + e.getMessage());
+			media = Map.of();
+		}
 		StringBuilder sb = new StringBuilder("[");
 		for (int i = 0; i < posts.size(); i++) {
 			if (i > 0) sb.append(',');
-			sb.append(post(posts.get(i), viewerId, viewerType)); // ✅ 新しいpostメソッドを呼ぶ
+			Post p = posts.get(i);
+			sb.append(postJson(p, viewerId, viewerType,
+					mediaJson(media.getOrDefault(p.getId(), List.of()), viewerType)));
 		}
 		return sb.append(']').toString();
 	}
 
+	public static String post(Post p, int viewerId, String viewerType) {
+		return postJson(p, viewerId, viewerType, mediaList(p.getId(), viewerType));
+	}
+	
 
-	public static String post(Post p, String viewerType) {
+	/** メディアの一覧をJSONにする。見ている人の種類で、制限されたものを伏せる */
+	private static String mediaJson(List<PostDao.MediaRow> media, String viewerType) {
+		StringBuilder sb = new StringBuilder("[");
+		for (int i = 0; i < media.size(); i++) {
+			PostDao.MediaRow m = media.get(i);
+			boolean blocked = ("mizaru".equals(viewerType) && "image".equals(m.type()))
+					|| ("kikazaru".equals(viewerType) && "audio".equals(m.type()));
+			if (i > 0) sb.append(',');
+			sb.append("{\"id\":").append(m.id())
+					.append(",\"type\":\"").append(m.type()).append("\"")
+					.append(",\"blocked\":").append(blocked).append('}');
+		}
+		return sb.append(']').toString();
+	}
+
+	/** 1件の投稿のメディア(今までの呼び出しが動くように残す) */
+	private static String mediaList(int postId, String viewerType) {
+		try {
+			return mediaJson(PostDao.mediaOf(postId), viewerType);
+		} catch (Exception e) {
+			System.err.println("メディアの取得に失敗: " + e.getMessage());
+			return "[]";
+		}
+	}
+	
+	private static String postJson(Post p, int viewerId, String viewerType, String mediaArray) {
+		boolean canSeeText = PostDao.canSeePostText(viewerId, p.getUserId(), viewerType);
+		String contentJson = canSeeText ? str(p.getText()) : "null";
+		String textHiddenJson = canSeeText ? "false" : "true";
+
 		return "{\"id\":" + p.getId()
 				+ ",\"userId\":" + p.getUserId()
-				+ ",\"content\":" + str(p.getText())
-				+ ",\"text\":" + str(p.getText())
+				+ ",\"content\":" + contentJson
+				+ ",\"text\":" + contentJson
+				+ ",\"textHidden\":" + textHiddenJson
 				+ ",\"createdAt\":" + p.getCreatedAt()
 				+ ",\"authorName\":" + str(p.getAuthorUser_name())
 				+ ",\"authorType\":" + str(p.getAuthorType() == null ? null : p.getAuthorType().getKey())
@@ -91,48 +140,7 @@ public final class ApiJson {
 				+ ",\"likeCount\":" + p.getLikeCount()
 				+ ",\"liked\":" + p.isLiked()
 				+ ",\"replyCount\":" + p.getReplyCount()
-				+ ",\"media\":" + mediaList(p.getId(), viewerType) + "}";
-	}
-	
-
-	private static String mediaList(int postId, String viewerType) {
-		try {
-			List<PostDao.MediaRow> media = PostDao.mediaOf(postId);
-			StringBuilder sb = new StringBuilder("[");
-			for (int i = 0; i < media.size(); i++) {
-				PostDao.MediaRow m = media.get(i);
-				boolean blocked = ("mizaru".equals(viewerType) && "image".equals(m.type()))
-						|| ("kikazaru".equals(viewerType) && "audio".equals(m.type()));
-				if (i > 0) sb.append(',');
-				sb.append("{\"id\":").append(m.id())
-						.append(",\"type\":\"").append(m.type()).append("\"")
-						.append(",\"blocked\":").append(blocked).append('}');
-			}
-			return sb.append(']').toString();
-		} catch (Exception e) {
-			System.err.println("メディアの取得に失敗: " + e.getMessage());
-			return "[]";
-		}
-	}
-	
-	public static String post(Post p, int viewerId, String viewerType) {
-	    boolean canSeeText = PostDao.canSeePostText(viewerId, p.getUserId(), viewerType);
-	    String contentJson = canSeeText ? str(p.getText()) : "null";
-	    String textHiddenJson = canSeeText ? "false" : "true";
-	    
-	    return "{\"id\":" + p.getId()
-	            + ",\"userId\":" + p.getUserId()
-	            + ",\"content\":" + contentJson
-	            + ",\"text\":" + contentJson
-	            + ",\"textHidden\":" + textHiddenJson
-	            + ",\"createdAt\":" + p.getCreatedAt()
-	            + ",\"authorName\":" + str(p.getAuthorUser_name())
-	            + ",\"authorType\":" + str(p.getAuthorType() == null ? null : p.getAuthorType().getKey())
-				+ ",\"authorIcon\":" + str(p.getAuthorIcon())
-	            + ",\"likeCount\":" + p.getLikeCount()
-	            + ",\"liked\":" + p.isLiked()
-	            + ",\"replyCount\":" + p.getReplyCount()
-	            + ",\"media\":" + mediaList(p.getId(), viewerType) + "}";
+				+ ",\"media\":" + mediaArray + "}";
 	}
 
 	/** 他人に見せてよいユーザー情報(メールアドレスは入れない) */
