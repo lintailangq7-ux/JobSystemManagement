@@ -41,7 +41,12 @@ public final class ApiJson {
 		res.setContentType("application/json; charset=UTF-8");
 		res.getWriter().write(json);
 	}
-
+	
+	public static void mediaUP(HttpServletResponse res, int status, String json) throws IOException {
+		
+		
+		
+	}
 	public static void error(HttpServletResponse res, int status, String message) throws IOException {
 		write(res, status, "{\"error\":" + str(message) + "}");
 	}
