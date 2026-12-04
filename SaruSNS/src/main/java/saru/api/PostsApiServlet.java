@@ -30,7 +30,7 @@ import saru.Config;
 import saru.dao.PostDao;
 import saru.model.Post;
 
-@MultipartConfig(maxFileSize = 10 * 1024 * 1024, maxRequestSize = 50 * 1024 * 1024)
+@MultipartConfig(maxFileSize = 20 * 1024 * 1024, maxRequestSize = 70 * 1024 * 1024)
 @WebServlet("/api/posts/*")
 public class PostsApiServlet extends HttpServlet {
 	// ...(今ある doGet などは、そのまま)...
@@ -44,14 +44,58 @@ public class PostsApiServlet extends HttpServlet {
 
 	/** 画像・音声の保存先。 */
 	private Path uploadRoot;
+	
+	private static final class Candidate {
+	    final String fileName;
+	    final String keyword;
+	    final long dhash;
+
+	    Candidate(String fileName, String keyword, long dhash) {
+	        this.fileName = fileName;
+	        this.keyword = keyword;
+	        this.dhash = dhash;
+	    }
+	}
+	private List<Candidate> candidates = List.of();
 
 	@Override
 	public void init() throws ServletException {
-		try {
-			uploadRoot = Config.load(getServletContext()).uploadDir; // 保存先は uploadDir フィールド
-		} catch (IOException e) {
-			throw new ServletException(e);
-		}
+	    try {
+	        this.config = Config.load(getServletContext());
+	        this.uploadRoot = config.uploadDir;
+
+	        // 候補画像の dHash を事前計算
+	        Path candidateDir = Path.of("/var/www/html/media/images");  // 今ある場所
+	        List<Candidate> list = new ArrayList<>();
+
+	        // food.jpg
+	        Path food = candidateDir.resolve("food.jpg");
+	        if (Files.exists(food)) {
+	            BufferedImage img = ImageIO.read(food.toFile());
+	            if (img != null) {
+	                long h = ImageHash.dHash(img);
+	                list.add(new Candidate("food.jpg", "料理", h));
+	                System.out.println("[AutoTag] food.jpg dHash = " + h);
+	            }
+	        }
+
+	        // ChikinGet.png
+	        Path chikin = candidateDir.resolve("ChikinGet.png");
+	        if (Files.exists(chikin)) {
+	            BufferedImage img = ImageIO.read(chikin.toFile());
+	            if (img != null) {
+	                long h = ImageHash.dHash(img);
+	                list.add(new Candidate("ChikinGet.png", "チキン", h));  // キーワードは後で変えてOK
+	                System.out.println("[AutoTag] ChikinGet.png dHash = " + h);
+	            }
+	        }
+
+	        this.candidates = List.copyOf(list);
+	        System.out.println("[AutoTag] 候補数: " + candidates.size());
+
+	    } catch (IOException e) {
+	        throw new ServletException(e);
+	    }
 	}
 	
 	
@@ -66,14 +110,18 @@ public class PostsApiServlet extends HttpServlet {
 	        
 	        if (path.isEmpty()) {
 	            boolean homeOnly = "true".equals(req.getParameter("homeOnly"));
-	            List<Post> posts = PostDao.timeline(viewerId, homeOnly);
-	           
-	            ApiJson.write(res, 200,
-	                "{\"homeOnly\":" + homeOnly +
-	                ",\"posts\":" + ApiJson.posts(posts, viewerId, viewerType) + "}" // ✅ viewerId を追加
-	            );
-	        
+	            int limit = Math.max(1, Math.min(50, intParam(req.getParameter("limit"), 20))); // 1〜50件(既定は20)
+	            int before = Math.max(0, intParam(req.getParameter("before"), 0));            // この id より古いもの
 
+	            // 1件多く取って、続きがあるかを調べる
+	            List<Post> rows = PostDao.timeline(viewerId, homeOnly, before, limit + 1);
+	            boolean hasMore = rows.size() > limit;
+	            List<Post> posts = hasMore ? rows.subList(0, limit) : rows;
+
+	            ApiJson.write(res, 200,
+	                "{\"homeOnly\":" + homeOnly
+	                + ",\"hasMore\":" + hasMore
+	                + ",\"posts\":" + ApiJson.posts(posts, viewerId, viewerType) + "}");
 	        } else {
 	            // ✅ 詳細取得: /api/posts/{postId}
 	            int postId;
@@ -133,7 +181,7 @@ public class PostsApiServlet extends HttpServlet {
 	                .filter(p -> "audios".equals(p.getName()) && p.getSize() > 0)
 	                .toList();
 		} catch (IllegalStateException e) { // @MultipartConfig の上限を超えた
-			ApiJson.error(res, 413, "ファイルが大きすぎます(画像は5MB、音声は10MBまで)");
+			ApiJson.error(res, 413, "ファイルが大きすぎます(画像は5MB、音声は20MBまで)");
 			return;
 		}
 
@@ -200,19 +248,35 @@ public class PostsApiServlet extends HttpServlet {
 				BufferedImage img = ImageIO.read(new ByteArrayInputStream(data));
 				Long hash = img == null ? null : ImageHash.dHash(img);
 				media.add(new PostDao.NewMedia("image", fileName, hash, null));
+				// ★ 自動タグ付け
+				if (hash != null) {
+				    for (Candidate c : candidates) {
+				        int distance = Long.bitCount(hash ^ c.dhash);  // ハミング距離
+				        if (distance <= 12) {  // 閾値（最初は12くらいで試す）
+				            System.out.println("[AutoTag] 類似検出: " + c.keyword + " (distance=" + distance + ")");
+				            // ここにタグを付ける処理を入れる（次の手順で説明）
+				            // 例: tagDao.addMediaTag(mediaId, c.keyword, "auto");
+				        }
+				    }
+				}
 			}
 
 			// 音声:uploadDir/audio/ に、UUID の名前で保存する
 			Path audioDir = config.uploadDir.resolve("audio");
 			for (int i = 0; i < audioParts.size(); i++) {
-				String fileName = java.util.UUID.randomUUID() + "." + audioExts.get(i);
+				String ext = audioExts.get(i);
+				String fileName = UUID.randomUUID() + "." + ext;
+				byte[] data;
+				try (InputStream in = audioParts.get(i).getInputStream()) {
+					data = in.readAllBytes();
+				}
 				Files.createDirectories(audioDir);
 				Path file = audioDir.resolve(fileName);
-				try (InputStream in = audioParts.get(i).getInputStream()) {
-					Files.copy(in, file);
-				}
+				Files.write(file, data);
 				saved.add(file);
-				media.add(new PostDao.NewMedia("audio", fileName));
+				float[] v = AudioConverter.mfcc(data, ext); // WAV 以外は ffmpeg で変換して作る
+				String mfcc = v == null ? null : AudioFeature.toText(v);
+				media.add(new PostDao.NewMedia("audio", fileName, null, mfcc));
 			}
 
 			// DBに登録(PostDao.create は、今のまま)
@@ -345,6 +409,14 @@ public class PostsApiServlet extends HttpServlet {
 			} catch (IOException ignored) {
 				// 消せなくても、投稿の結果には影響しない
 			}
+		}
+	}
+	
+	private static int intParam(String s, int def) {
+		try {
+			return s == null ? def : Integer.parseInt(s.trim());
+		} catch (NumberFormatException e) {
+			return def;
 		}
 	}
 
