@@ -148,6 +148,15 @@ public final class PostDao {
 	            				feat.setInt(1, mediaId);
 	            				feat.setString(2, m.mfcc());
 	            				feat.executeUpdate();
+	            				
+	            				
+	            				// ★ ここから自動タグ付け（画像の場合のみ）
+	            			    if ("image".equals(m.type()) && m.dhash() != null) {
+	            			        // 候補との距離を計算してタグを付ける処理は
+	            			        // PostsApiServlet からキーワードリストを渡すか、
+	            			        // ここに候補を持たせる必要があります。
+	            			        // 今は一旦コメントアウトして、次のステップで完成させます。
+	            			    }
 	            			}
 	            		}
 	            	}
@@ -160,6 +169,42 @@ public final class PostDao {
 	        } finally {
 	            conn.setAutoCommit(true);
 	        }
+	    }
+	}
+	
+	public static void addAutoTag(int mediaId, String keyword) throws SQLException {
+	    // 1. tagsテーブルにキーワードがなければ追加
+	    String insertTag = "INSERT IGNORE INTO tags (name) VALUES (?)";
+	    try (var conn = Db.getConnection();
+	         var ps = conn.prepareStatement(insertTag)) {
+	        ps.setString(1, keyword);
+	        ps.executeUpdate();
+	    }
+
+	    // 2. tag_id を取得
+	    int tagId;
+	    String selectTag = "SELECT id FROM tags WHERE name = ?";
+	    try (var conn = Db.getConnection();
+	         var ps = conn.prepareStatement(selectTag)) {
+	        ps.setString(1, keyword);
+	        try (var rs = ps.executeQuery()) {
+	            if (!rs.next()) {
+	                throw new SQLException("タグの取得に失敗: " + keyword);
+	            }
+	            tagId = rs.getInt("id");
+	        }
+	    }
+
+	    // 3. media_tags に登録（重複防止）
+	    String insertMediaTag = """
+	        INSERT IGNORE INTO media_tags (media_id, tag_id, source)
+	        VALUES (?, ?, 'auto')
+	        """;
+	    try (var conn = Db.getConnection();
+	         var ps = conn.prepareStatement(insertMediaTag)) {
+	        ps.setInt(1, mediaId);
+	        ps.setInt(2, tagId);
+	        ps.executeUpdate();
 	    }
 	}
 	
