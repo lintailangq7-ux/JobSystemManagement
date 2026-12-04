@@ -143,8 +143,19 @@ public class PostsApiServlet extends HttpServlet {
 	        throw new ServletException(e);
 	    }
 	}
+
 	@Override
 	protected void doPost(HttpServletRequest req, HttpServletResponse res) throws ServletException, IOException {
+	    try {
+	        doPostMain(req, res);
+	    } catch (Throwable t) {
+	        log("★doPostで例外", t);
+	        if (!res.isCommitted()) {
+	            ApiJson.error(res, 500, t.toString());
+	        }
+	    }
+	}
+	protected void doPostMain(HttpServletRequest req, HttpServletResponse res) throws ServletException, IOException {
 	    req.setCharacterEncoding("UTF-8");
 	    Integer userId = (Integer) req.getAttribute("apiUserId");
 
