@@ -33,8 +33,20 @@ public final class Config {
 		dbPassword = pick("DB_PASSWORD", p, "db.password", "");
 		dbName = pick("DB_NAME", p, "db.name", "sanzaru_sns");
 
-		uploadDir = Path.of(pick("UPLOAD_DIR", p, "upload.dir",
-				Path.of(System.getProperty("user.home"), "sanzaru-sns-uploads").toString()));
+		// ============================================================
+		// ★【サーバー版】WARをサーバーのTomcatに置くとき :
+		//   Apacheが /media/ で配信しているフォルダに、直接保存する
+		//   (db.properties に upload.dir があれば、そちらが優先される)
+		// ============================================================
+		uploadDir = Path.of(pick("UPLOAD_DIR", p, "upload.dir", "/var/www/html/media"));
+
+		// ------------------------------------------------------------
+		// ▼▼▼【ローカル版】元のコード(手元のPC・Eclipseで動かすときはこちら) ▼▼▼
+		// uploadDir = Path.of(pick("UPLOAD_DIR", p, "upload.dir",
+		// 		Path.of(System.getProperty("user.home"), "sanzaru-sns-uploads").toString()));
+		// ▲▲▲【ローカル版】ここまで ▲▲▲
+		// ------------------------------------------------------------
+
 		// ============================================================
 		// ★【サーバー版】サーバーのApache(/media/)のURL。サーバーのIPを書く
 		//   空("")にすると、ローカルの uploadDir だけを使う(ローカル版)
