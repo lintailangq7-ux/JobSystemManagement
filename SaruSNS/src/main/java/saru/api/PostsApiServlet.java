@@ -30,7 +30,7 @@ import saru.Config;
 import saru.dao.PostDao;
 import saru.model.Post;
 
-@MultipartConfig(maxFileSize = 10 * 1024 * 1024, maxRequestSize = 50 * 1024 * 1024)
+@MultipartConfig(maxFileSize = 20 * 1024 * 1024, maxRequestSize = 70 * 1024 * 1024)
 @WebServlet("/api/posts/*")
 public class PostsApiServlet extends HttpServlet {
 	// ...(今ある doGet などは、そのまま)...
@@ -138,7 +138,7 @@ public class PostsApiServlet extends HttpServlet {
 	                .filter(p -> "audios".equals(p.getName()) && p.getSize() > 0)
 	                .toList();
 		} catch (IllegalStateException e) { // @MultipartConfig の上限を超えた
-			ApiJson.error(res, 413, "ファイルが大きすぎます(画像は5MB、音声は10MBまで)");
+			ApiJson.error(res, 413, "ファイルが大きすぎます(画像は5MB、音声は20MBまで)");
 			return;
 		}
 
@@ -210,14 +210,19 @@ public class PostsApiServlet extends HttpServlet {
 			// 音声:uploadDir/audio/ に、UUID の名前で保存する
 			Path audioDir = config.uploadDir.resolve("audio");
 			for (int i = 0; i < audioParts.size(); i++) {
-				String fileName = java.util.UUID.randomUUID() + "." + audioExts.get(i);
+				String ext = audioExts.get(i);
+				String fileName = UUID.randomUUID() + "." + ext;
+				byte[] data;
+				try (InputStream in = audioParts.get(i).getInputStream()) {
+					data = in.readAllBytes();
+				}
 				Files.createDirectories(audioDir);
 				Path file = audioDir.resolve(fileName);
-				try (InputStream in = audioParts.get(i).getInputStream()) {
-					Files.copy(in, file);
-				}
+				Files.write(file, data);
 				saved.add(file);
-				media.add(new PostDao.NewMedia("audio", fileName));
+				float[] v = AudioConverter.mfcc(data, ext); // WAV 以外は ffmpeg で変換して作る
+				String mfcc = v == null ? null : AudioFeature.toText(v);
+				media.add(new PostDao.NewMedia("audio", fileName, null, mfcc));
 			}
 
 			// DBに登録(PostDao.create は、今のまま)

@@ -33,6 +33,19 @@ public final class PostDao {
 	public record MediaRow(int id, String type, String fileName) {}
 
 	/** 投稿に付いているメディア(古い順) */
+	public static List<MediaRow> mediaOf(int postId) throws SQLException {
+		String sql = "SELECT id, type, file_path FROM media WHERE post_id = ? ORDER BY id";
+		try (Connection conn = Db.get(); PreparedStatement ps = conn.prepareStatement(sql)) {
+			ps.setInt(1, postId);
+			try (ResultSet rs = ps.executeQuery()) {
+				List<MediaRow> list = new ArrayList<>();
+				while (rs.next()) list.add(new MediaRow(rs.getInt("id"), rs.getString("type"), rs.getString("file_path")));
+				return list;
+			}
+		}
+	}
+	
+	/** 投稿に付いているメディア(古い順) */
 	public static java.util.Map<Integer, List<MediaRow>> mediaOfPosts(List<Integer> postIds) throws SQLException {
 		java.util.Map<Integer, List<MediaRow>> map = new java.util.HashMap<>();
 		if (postIds.isEmpty()) return map;
