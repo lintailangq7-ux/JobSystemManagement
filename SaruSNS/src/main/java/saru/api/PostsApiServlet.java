@@ -6,6 +6,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Iterator;
@@ -58,45 +59,67 @@ public class PostsApiServlet extends HttpServlet {
 	}
 	private List<Candidate> candidates = List.of();
 
-	@Override
 	public void init() throws ServletException {
 	    try {
 	        this.config = Config.load(getServletContext());
 	        this.uploadRoot = config.uploadDir;
 
-	        // 候補画像の dHash を事前計算
-	        Path candidateDir = Path.of("/var/www/html/media/images");  // 今ある場所
+	        String os = System.getProperty("os.name").toLowerCase();
+	        boolean isWindows = os.startsWith("windows");
+	        
+	        // OSに応じてパスを自動切り替え
+	        String candidatePath = isWindows
+	            ? "C:/path/to/your/local/candidates"  // ← ローカルの画像フォルダ
+	            : "/var/www/html/media/images/candidates";
 	        List<Candidate> list = new ArrayList<>();
 
-	        // food.jpg
-	        Path food = candidateDir.resolve("food.jpg");
-	        if (Files.exists(food)) {
-	            BufferedImage img = ImageIO.read(food.toFile());
-	            if (img != null) {
-	                long h = ImageHash.dHash(img);
-	                list.add(new Candidate("food.jpg", "料理", h));
-	                System.out.println("[AutoTag] food.jpg dHash = " + h);
-	            }
-	        }
+	        Path dir = Paths.get(candidatePath);
+	        System.out.println("[AutoTag] OS: " + os);
+	        System.out.println("[AutoTag] パス: " + dir);
+	        System.out.println("[AutoTag] 存在: " + Files.exists(dir));
+	        
 
-	        // ChikinGet.png
-	        Path chikin = candidateDir.resolve("ChikinGet.png");
-	        if (Files.exists(chikin)) {
-	            BufferedImage img = ImageIO.read(chikin.toFile());
-	            if (img != null) {
-	                long h = ImageHash.dHash(img);
-	                list.add(new Candidate("ChikinGet.png", "チキン", h));  // キーワードは後で変えてOK
-	                System.out.println("[AutoTag] ChikinGet.png dHash = " + h);
+
+	        String[][] defs = {
+	            {"sports.jpg", "スポーツ"},
+	            {"entame.jpg", "エンタメ"},
+	            {"game.jpg", "ゲーム"},
+	            {"news.jpg", "ニュース"},
+	            {"ryokou.jpg", "旅行"},
+	            {"tpicJapan.jpg", "トレンド"},
+	            {"Yama.png", "山"},
+	            {"PayPayDome.png", "野球"},
+	            {"food.jpg", "料理"},
+	        };
+
+	        for (String[] d : defs) {
+	            // ✅ 絶対パス + ファイル名 を直接結合
+	            Path file = Paths.get("/var/www/html/media/images/candidates", d[0]);
+	            System.out.println("[AutoTag] 確認: " + file);
+	            
+	            if (Files.exists(file)) {
+	                BufferedImage img = ImageIO.read(file.toFile());
+	                if (img != null) {
+	                    long h = ImageHash.dHash(img);
+	                    list.add(new Candidate(d[0], d[1], h));
+	                    System.out.println("[AutoTag] ✅ " + d[0] + " → " + d[1] + " (dHash=" + h + ")");
+	                } else {
+	                    System.out.println("[AutoTag] ❌ 読み込めない: " + file);
+	                }
+	            } else {
+	                System.out.println("[AutoTag] ❌ 存在しない: " + file);
 	            }
 	        }
 
 	        this.candidates = List.copyOf(list);
-	        System.out.println("[AutoTag] 候補数: " + candidates.size());
+	        System.out.println("[AutoTag] ✅ 候補数: " + candidates.size());
 
 	    } catch (IOException e) {
 	        throw new ServletException(e);
 	    }
 	}
+
+
 	
 	
 
