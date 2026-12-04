@@ -44,12 +44,55 @@ public class PostsApiServlet extends HttpServlet {
 
 	/** 画像・音声の保存先。 */
 	private Path uploadRoot;
+	
+	private static final class Candidate {
+	    final String fileName;
+	    final String keyword;
+	    final long dhash;
+
+	    Candidate(String fileName, String keyword, long dhash) {
+	        this.fileName = fileName;
+	        this.keyword = keyword;
+	        this.dhash = dhash;
+	    }
+	}
+	private List<Candidate> candidates = List.of();
 
 	@Override
 	public void init() throws ServletException {
 	    try {
 	        this.config = Config.load(getServletContext());
 	        this.uploadRoot = config.uploadDir;
+
+	        // 候補画像の dHash を事前計算
+	        Path candidateDir = Path.of("/var/www/html/media/images");  // 今ある場所
+	        List<Candidate> list = new ArrayList<>();
+
+	        // food.jpg
+	        Path food = candidateDir.resolve("food.jpg");
+	        if (Files.exists(food)) {
+	            BufferedImage img = ImageIO.read(food.toFile());
+	            if (img != null) {
+	                long h = ImageHash.dHash(img);
+	                list.add(new Candidate("food.jpg", "料理", h));
+	                System.out.println("[AutoTag] food.jpg dHash = " + h);
+	            }
+	        }
+
+	        // ChikinGet.png
+	        Path chikin = candidateDir.resolve("ChikinGet.png");
+	        if (Files.exists(chikin)) {
+	            BufferedImage img = ImageIO.read(chikin.toFile());
+	            if (img != null) {
+	                long h = ImageHash.dHash(img);
+	                list.add(new Candidate("ChikinGet.png", "チキン", h));  // キーワードは後で変えてOK
+	                System.out.println("[AutoTag] ChikinGet.png dHash = " + h);
+	            }
+	        }
+
+	        this.candidates = List.copyOf(list);
+	        System.out.println("[AutoTag] 候補数: " + candidates.size());
+
 	    } catch (IOException e) {
 	        throw new ServletException(e);
 	    }
@@ -205,6 +248,17 @@ public class PostsApiServlet extends HttpServlet {
 				BufferedImage img = ImageIO.read(new ByteArrayInputStream(data));
 				Long hash = img == null ? null : ImageHash.dHash(img);
 				media.add(new PostDao.NewMedia("image", fileName, hash, null));
+				// ★ 自動タグ付け
+				if (hash != null) {
+				    for (Candidate c : candidates) {
+				        int distance = Long.bitCount(hash ^ c.dhash);  // ハミング距離
+				        if (distance <= 12) {  // 閾値（最初は12くらいで試す）
+				            System.out.println("[AutoTag] 類似検出: " + c.keyword + " (distance=" + distance + ")");
+				            // ここにタグを付ける処理を入れる（次の手順で説明）
+				            // 例: tagDao.addMediaTag(mediaId, c.keyword, "auto");
+				        }
+				    }
+				}
 			}
 
 			// 音声:uploadDir/audio/ に、UUID の名前で保存する
