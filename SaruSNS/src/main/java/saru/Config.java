@@ -38,12 +38,12 @@ public final class Config {
 		//   Apacheが /media/ で配信しているフォルダに、直接保存する
 		//   (db.properties に upload.dir があれば、そちらが優先される)
 		// ============================================================
-		uploadDir = Path.of(pick("UPLOAD_DIR", p, "upload.dir", "/var/www/html/media"));
+//		uploadDir = Path.of(pick("UPLOAD_DIR", p, "upload.dir", "/var/www/html/media"));
 
 		// ------------------------------------------------------------
 		// ▼▼▼【ローカル版】元のコード(手元のPC・Eclipseで動かすときはこちら) ▼▼▼
-		// uploadDir = Path.of(pick("UPLOAD_DIR", p, "upload.dir",
-		// 		Path.of(System.getProperty("user.home"), "sanzaru-sns-uploads").toString()));
+		 uploadDir = Path.of(pick("UPLOAD_DIR", p, "upload.dir",
+		 		Path.of(System.getProperty("user.home"), "sanzaru-sns-uploads").toString()));
 		// ▲▲▲【ローカル版】ここまで ▲▲▲
 		// ------------------------------------------------------------
 
