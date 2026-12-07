@@ -38,7 +38,7 @@ public final class Config {
 		//   Apacheが /media/ で配信しているフォルダに、直接保存する
 		//   (db.properties に upload.dir があれば、そちらが優先される)
 		// ============================================================
-//		uploadDir = Path.of(pick("UPLOAD_DIR", p, "upload.dir", "/var/www/html/media"));
+//		uploadDir = Path.of(pick("UPLOAD_DIR", p, "upload.dir", "/var/www/html/media"));s
 
 		// ------------------------------------------------------------
 		// ▼▼▼【ローカル版】元のコード(手元のPC・Eclipseで動かすときはこちら) ▼▼▼
