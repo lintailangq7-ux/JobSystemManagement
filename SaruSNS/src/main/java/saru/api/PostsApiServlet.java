@@ -64,21 +64,21 @@ public class PostsApiServlet extends HttpServlet {
 	        this.config = Config.load(getServletContext());
 	        this.uploadRoot = config.uploadDir;
 
+	        // ✅ OSを判定してパスを自動切り替え
 	        String os = System.getProperty("os.name").toLowerCase();
 	        boolean isWindows = os.startsWith("windows");
 	        
-	        // OSに応じてパスを自動切り替え
-	        String candidatePath = isWindows
-	            ? "C:/path/to/your/local/candidates"  // ← ローカルの画像フォルダ
-	            : "/var/www/html/media/images/candidates";
-	        List<Candidate> list = new ArrayList<>();
+	        // ✅ 環境ごとに正しいパスを設定
+	        String candidateRoot = isWindows
+	            ? "C:/Users/246133/sanzaru-sns-uploads/candidates"  // ← ローカル
+	            : "/var/www/html/media/images/candidates";             // ← サーバー
 
-	        Path dir = Paths.get(candidatePath);
+	        Path dir = Paths.get(candidateRoot);
 	        System.out.println("[AutoTag] OS: " + os);
 	        System.out.println("[AutoTag] パス: " + dir);
 	        System.out.println("[AutoTag] 存在: " + Files.exists(dir));
-	        
 
+	        List<Candidate> list = new ArrayList<>();
 
 	        String[][] defs = {
 	            {"sports.jpg", "スポーツ"},
@@ -93,8 +93,7 @@ public class PostsApiServlet extends HttpServlet {
 	        };
 
 	        for (String[] d : defs) {
-	            // ✅ 絶対パス + ファイル名 を直接結合
-	            Path file = Paths.get("/var/www/html/media/images/candidates", d[0]);
+	            Path file = dir.resolve(d[0]);
 	            System.out.println("[AutoTag] 確認: " + file);
 	            
 	            if (Files.exists(file)) {
@@ -118,6 +117,7 @@ public class PostsApiServlet extends HttpServlet {
 	        throw new ServletException(e);
 	    }
 	}
+
 
 
 	
