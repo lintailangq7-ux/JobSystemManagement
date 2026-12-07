@@ -175,8 +175,8 @@ public final class PostDao {
 	public static void addAutoTag(int mediaId, String keyword) throws SQLException {
 	    // 1. tagsテーブルにキーワードがなければ追加
 	    String insertTag = "INSERT IGNORE INTO tags (name) VALUES (?)";
-	    try (var conn = Db.getConnection();
-	         var ps = conn.prepareStatement(insertTag)) {
+	    try (Connection conn = Db.get();
+	         PreparedStatement ps = conn.prepareStatement(insertTag)) {
 	        ps.setString(1, keyword);
 	        ps.executeUpdate();
 	    }
@@ -184,10 +184,10 @@ public final class PostDao {
 	    // 2. tag_id を取得
 	    int tagId;
 	    String selectTag = "SELECT id FROM tags WHERE name = ?";
-	    try (var conn = Db.getConnection();
-	         var ps = conn.prepareStatement(selectTag)) {
+	    try (Connection conn = Db.get();
+	         PreparedStatement ps = conn.prepareStatement(selectTag)) {
 	        ps.setString(1, keyword);
-	        try (var rs = ps.executeQuery()) {
+	        try (ResultSet rs = ps.executeQuery()) {
 	            if (!rs.next()) {
 	                throw new SQLException("タグの取得に失敗: " + keyword);
 	            }
@@ -200,8 +200,8 @@ public final class PostDao {
 	        INSERT IGNORE INTO media_tags (media_id, tag_id, source)
 	        VALUES (?, ?, 'auto')
 	        """;
-	    try (var conn = Db.getConnection();
-	         var ps = conn.prepareStatement(insertMediaTag)) {
+	    try (Connection conn = Db.get();
+	         PreparedStatement ps = conn.prepareStatement(insertMediaTag)) {
 	        ps.setInt(1, mediaId);
 	        ps.setInt(2, tagId);
 	        ps.executeUpdate();
