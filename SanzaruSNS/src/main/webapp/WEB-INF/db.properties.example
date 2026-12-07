@@ -3,7 +3,7 @@
 db.host=localhost
 db.port=3306
 db.user=root
-db.password=
+db.password=kcsf
 db.name=hitokoto_sns
 
 # 画像・音声の保存先 (省略するとユーザーフォルダの sanzaru-sns-uploads)
