@@ -187,6 +187,7 @@ public class CommentServlet extends HttpServlet {
 		// ▼元のコード
 		// if (new CommentDAO().create(Post_id, user_id, body)) {
 		// ▼新しいコード
+		
 		boolean saved;
 		try {
 			saved = CommentDAO.create(Post_id, user_id, body);

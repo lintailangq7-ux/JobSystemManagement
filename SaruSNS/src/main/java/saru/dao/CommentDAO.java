@@ -22,7 +22,7 @@ public final class CommentDAO {
 			FROM comments c
 			JOIN users u ON u.id = c.user_id
 			""";
-
+//
 	/** 投稿のコメント一覧(古い順)。viewerId は「いいね済みか」の判定に使う */
 	public static  List<Comment> findCommentList(int viewerId, int postId) throws SQLException {
 		String sql = SELECT + "LEFT JOIN comment_likes cl ON cl.comment_id = c.id"
