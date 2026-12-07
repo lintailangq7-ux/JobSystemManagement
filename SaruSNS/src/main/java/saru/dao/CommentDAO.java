@@ -24,8 +24,13 @@ public final class CommentDAO {
 			""";
 
 	/** 投稿のコメント一覧(古い順)。viewerId は「いいね済みか」の判定に使う */
-	public static List<Comment> findCommentList(int viewerId, int postId) throws SQLException {
-		String sql = SELECT + " WHERE c.post_id = ? ORDER BY c.created_at ASC, c.id ASC";
+	public static  List<Comment> findCommentList(int viewerId, int postId) throws SQLException {
+		String sql = SELECT + "LEFT JOIN comment_likes cl ON cl.comment_id = c.id"
+							 + " WHERE c.post_id = ? ORDER BY c.created_at DESC, c.id DESC";
+		
+		String oldsql = SELECT + "LEFT JOIN comment_likes cl ON cl.comment_id = c.id"
+				 + " WHERE c.post_id = ? ORDER BY c.created_at ASC, c.id ASC";
+
 		try (Connection conn = Db.get(); PreparedStatement ps = conn.prepareStatement(sql)) {
 			ps.setInt(1, viewerId);
 			ps.setInt(2, postId);
@@ -38,7 +43,7 @@ public final class CommentDAO {
 	}
 
 	/** コメント作成。作ったコメントの id を返す ｓ*/
-	public static int create(int postId, int userId, String body) throws SQLException {
+	public static boolean create(int postId, int userId, String body) throws SQLException {
 		String sql = "INSERT INTO comments (post_id, user_id, body) VALUES (?, ?, ?)";
 		try (Connection conn = Db.get();
 				PreparedStatement ps = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
@@ -48,11 +53,11 @@ public final class CommentDAO {
 			ps.executeUpdate();
 			try (ResultSet keys = ps.getGeneratedKeys()) {
 				keys.next();
-				return keys.getInt(1);
+				return keys.getBoolean(1);
 			}
 		}
 	}
-
+	
 	private static Comment map(ResultSet rs) throws SQLException {
 		Comment c = new Comment();
 		c.setId(rs.getInt("id"));
@@ -67,4 +72,6 @@ public final class CommentDAO {
 		c.setLiked(rs.getBoolean("liked"));
 		return c;
 	}
+	
+	
 }

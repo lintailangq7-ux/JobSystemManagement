@@ -2,11 +2,11 @@ package saru.servlet;
 
 import java.io.IOException;
 import java.io.PrintWriter;
+import java.sql.SQLException; // ★追加: CommentDAO が SQLException を投げるので、catch するために必要
 import java.time.Duration;
 import java.time.LocalDateTime;
-import java.util.HashMap;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
-import java.util.Map;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.WebServlet;
@@ -16,7 +16,6 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import saru.dao.CommentDAO;
 import saru.model.Comment;
-import saru.model.CommentLike;
 
 /**
  * コメントAPI
@@ -73,36 +72,68 @@ public class CommentServlet extends HttpServlet {
 		}
 
 		System.out.println("[CommentServlet] コメント一覧 Post_id=" + Post_id + " viewer=" + viewerId);
-		CommentDAO DAO = new CommentDAO();
-		List<Comment> CommentList = DAO.findCommentList(Post_id);
+
+		// ★★★★★ 変更ここから: 新しい CommentDAO に合わせる ★★★★★
+		//  ・メソッドは static なので、クラス名で呼ぶ
+		//  ・引数の順番は (viewerId, postId)。前は (Post_id, viewerId) で逆だった
+		//  ・SQLException を catch する
+		// ▼元のコード
+		// CommentDAO DAO = new CommentDAO();
+		// List<Comment> CommentList = DAO.findCommentList(Post_id,viewerId);
+		// ▼新しいコード
+		List<Comment> CommentList;
+		try {
+			CommentList = CommentDAO.findCommentList(viewerId, Post_id);
+		} catch (SQLException e) {
+			e.printStackTrace();
+			response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+			out.print("{\"error\":\"コメントの取得に失敗しました\"}");
+			return;
+		}
+		// ★★★★★ 変更ここまで ★★★★★
+
 		if (CommentList == null) {
 			response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
 			out.print("{\"error\":\"コメントの取得に失敗しました\"}");
 			return;
 		}
 
-		Map<Integer, String> names = new HashMap<>(); // 同じ人の名前を何度も調べない
+		// ★★★★★ 変更ここから: 名前は SQL の JOIN で取れるので、調べ直す入れ物は不要 ★★★★★
+		// ▼元のコード
+		// Map<Integer, String> names = new HashMap<>(); // 同じ人の名前を何度も調べない
+		// ★★★★★ 変更ここまで ★★★★★
 		out.print("[");
 		for (int i = 0; i < CommentList.size(); i++) {
 			Comment c = CommentList.get(i);
 			if (i > 0) out.print(",");
 
-			String name = names.get(c.getUser_id());
-			if (name == null) {
-				name = DAO.findUserName(c.getUser_id());
-				names.put(c.getUser_id(), name);
-			}
+			// ★★★★★ 変更ここから: 名前は Comment に入っている(SQLの JOIN users で取得済み) ★★★★★
+			// ▼元のコード
+			// String name = names.get(c.getUser_id());
+			// if (name == null) {
+			// 	name = DAO.findUserName(c.getUser_id());
+			// 	names.put(c.getUser_id(), name);
+			// }
+			// ▼新しいコード
+			String name = c.getAuthor_user_name();
+			// ★★★★★ 変更ここまで ★★★★★
 
+			// ★★★★★ 変更ここから: いいね数・いいね済みも Comment に入っている(SQLのサブクエリで取得済み) ★★★★★
+			// ▼元のコード
 			// いいねの数と、見ている人がいいね済みか
-			int likeCount = 0;
-			boolean liked = false;
-			List<CommentLike> likes = DAO.findCommentLikes(c.getId());
-			if (likes != null) {
-				likeCount = likes.size();
-				for (CommentLike l : likes) {
-					if (l.getUser_id() == viewerId) liked = true;
-				}
-			}
+			// int likeCount = 0;
+			// boolean liked = false;
+			// List<CommentLike> likes = DAO.findCommentLikes(c.getId());
+			// if (likes != null) {
+			// 	likeCount = likes.size();
+			// 	for (CommentLike l : likes) {
+			// 		if (l.getUser_id() == viewerId) liked = true;
+			// 	}
+			// }
+			// ▼新しいコード(boolean の getter が isLiked でなく getLiked のときは、そちらに直す)
+			int likeCount = c.getLike_count();
+			boolean liked = c.isLiked();
+			// ★★★★★ 変更ここまで ★★★★★
 
 			out.print("{\"id\":" + c.getId()
 					+ ",\"post_id\":" + c.getPost_id()
@@ -151,7 +182,20 @@ public class CommentServlet extends HttpServlet {
 		}
 
 		System.out.println("[CommentServlet] コメント保存 Post_id=" + Post_id + " user_id=" + user_id);
-		if (new CommentDAO().addComment(Post_id, user_id, body)) {
+
+		// ★★★★★ 変更ここから: create も static で SQLException を投げるので、catch する ★★★★★
+		// ▼元のコード
+		// if (new CommentDAO().create(Post_id, user_id, body)) {
+		// ▼新しいコード
+		boolean saved;
+		try {
+			saved = CommentDAO.create(Post_id, user_id, body);
+		} catch (SQLException e) {
+			e.printStackTrace();
+			saved = false;
+		}
+		if (saved) {
+		// ★★★★★ 変更ここまで ★★★★★
 			response.setStatus(HttpServletResponse.SC_CREATED);
 			out.print("{\"ok\":true}");
 		} else {
@@ -163,11 +207,13 @@ public class CommentServlet extends HttpServlet {
 	/** 「3分前」のような表示 */
 	private static String timeAgo(LocalDateTime t) {
 		if (t == null) return "";
-		long s = Duration.between(t, LocalDateTime.now()).getSeconds();
+		LocalDateTime now = LocalDateTime.now(); //今現在の時刻
+		long s = Duration.between(t, now).getSeconds();
+		
 		if (s < 60) return "たった今";
 		if (s < 3600) return (s / 60) + "分前";
 		if (s < 86400) return (s / 3600) + "時間前";
-		return (s / 86400) + "日前";
+		return ChronoUnit.DAYS.between(t.toLocalDate(), now.toLocalDate()) + "日前";
 	}
 
 	/** JSONの文字列にする(" や改行をエスケープ) */

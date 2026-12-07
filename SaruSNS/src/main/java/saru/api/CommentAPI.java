@@ -107,8 +107,8 @@ public class CommentAPI extends HttpServlet {
 				ApiJson.error(res, 404, "投稿が見つかりません");
 				return;
 			}
-			int id = CommentDAO.create(postId, userId, body);
-			ApiJson.write(res, 201, "{\"id\":" + id + "}");
+			CommentDAO.create(postId, userId, body);
+			ApiJson.write(res, 201, "{\"id\":" + postId + "}");
 		} catch (SQLException e) {
 			throw new ServletException(e);
 		}
