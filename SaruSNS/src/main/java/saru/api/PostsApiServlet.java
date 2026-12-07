@@ -269,6 +269,7 @@ public class PostsApiServlet extends HttpServlet {
 		// ============================================================
 		List<Path> saved = new ArrayList<>();
 		List<PostDao.NewMedia> media = new ArrayList<>();
+		List<List<String>> autoKeywordsList = new ArrayList<>();
 		try {
 			// 画像:uploadDir/images/ に、UUID の名前で保存する(元のファイル名は使わない)
 			Path imageDir = config.uploadDir.resolve("images");
@@ -283,17 +284,18 @@ public class PostsApiServlet extends HttpServlet {
 				Long hash = img == null ? null : ImageHash.dHash(img);
 				media.add(new PostDao.NewMedia("image", fileName, hash, null));
 				// ★ 自動タグ付け
-				if (hash != null) {
-				    for (Candidate c : candidates) {
-				        int distance = Long.bitCount(hash ^ c.dhash);  // ハミング距離
-				        if (distance <= 12) {  // 閾値（最初は12くらいで試す）
-				            System.out.println("[AutoTag] 類似検出: " + c.keyword + " (distance=" + distance + ")");
-				            // ここにタグを付ける処理を入れる（次の手順で説明）
-				            // 例: tagDao.addMediaTag(mediaId, c.keyword, "auto");
-				        }
-				    }
-				}
-			}
+				List<String> matched = new ArrayList<>();
+		        if (hash != null) {
+		            for (Candidate c : candidates) {
+		                int distance = Long.bitCount(hash ^ c.dhash);
+		                if (distance <= 12) {  // 閾値
+		                    System.out.println("[AutoTag] 類似検出: " + c.keyword + " (distance=" + distance + ")");
+		                    matched.add(c.keyword);
+		                }
+		            }
+		        }
+		        autoKeywordsList.add(matched);
+		    }
 
 			// 音声:uploadDir/audio/ に、UUID の名前で保存する
 			Path audioDir = config.uploadDir.resolve("audio");
@@ -311,12 +313,26 @@ public class PostsApiServlet extends HttpServlet {
 				float[] v = AudioConverter.mfcc(data, ext); // WAV 以外は ffmpeg で変換して作る
 				String mfcc = v == null ? null : AudioFeature.toText(v);
 				media.add(new PostDao.NewMedia("audio", fileName, null, mfcc));
+				
+				autoKeywordsList.add(List.of());
 			}
 
 			// DBに登録(PostDao.create は、今のまま)
 			int postId = PostDao.create(userId, body, visibility, media);
 
-			// ★追加:返事を返す(元の doPost が返していた形があれば、それに合わせる)
+			 // ★ ここで自動タグを実際に付ける
+		    List<PostDao.MediaRow> createdMedia = PostDao.mediaOf(postId);
+		    for (int i = 0; i < createdMedia.size(); i++) {
+		        PostDao.MediaRow m = createdMedia.get(i);
+		        if ("image".equals(m.type())) {
+		            List<String> keywords = autoKeywordsList.get(i);
+		            for (String kw : keywords) {
+		                PostDao.addAutoTag(m.id(), kw);
+		                System.out.println("[AutoTag] タグ付け完了: mediaId=" + m.id() + " → " + kw);
+		            }
+		        }
+		    }
+		    
 			ApiJson.write(res, 201, "{\"id\":" + postId + "}");
 
 		} catch (SQLException e) {

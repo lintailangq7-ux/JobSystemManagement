@@ -66,13 +66,8 @@ public final class ApiJson {
 
 
 	/** 一覧。見ている人のアカウントの種類で、制限されたメディアを伏せる */
-	public static String posts(List<Post> posts, String viewerType) {
-		StringBuilder sb = new StringBuilder("[");
-		for (int i = 0; i < posts.size(); i++) {
-			if (i > 0) sb.append(',');
-			sb.append(post(posts.get(i), viewerType));
-		}
-		return sb.append(']').toString();
+	public static String posts(List<Post> posts, Integer viewerId, String viewerType) {
+		return posts(posts, viewerId.intValue(), viewerType);
 	}
 	
 	
