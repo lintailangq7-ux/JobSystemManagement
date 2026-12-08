@@ -83,7 +83,7 @@ public class CommentAPI extends HttpServlet {
 			ApiJson.error(res, 401, "ログインが必要です");
 			return;
 		}
-
+//aa
 		int postId;
 		try {
 			postId = Integer.parseInt(req.getParameter("Post_id"));
