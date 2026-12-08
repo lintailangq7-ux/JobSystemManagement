@@ -13,20 +13,11 @@ import jakarta.servlet.http.HttpServletResponse;
 import saru.dao.Search_historyDAO;
 import saru.model.Search_history;
 
-/**
- * 検索履歴の API(自分の履歴だけ)
- *   GET    /api/search-history?limit=20  → 履歴の一覧(新しい順)
- *   POST   /api/search-history           → 履歴を1件保存
- *                                          type=text  : keyword
- *                                          type=voice : filePath, durationSec, mfcc (すべて任意)
- *                                          type=image : filePath, dhash (すべて任意)
- *   DELETE /api/search-history/{id}      → 履歴を1件消す
- *   DELETE /api/search-history           → 履歴を全部消す
- */
 @WebServlet("/api/search-history/*")
 public class Search_historyAPI extends HttpServlet {
 	private static final long serialVersionUID = 1L;
-
+	private static final int MAX_WORD = 25;
+	private static final int MAX_TOPC = 25;
 	// ---------------- 一覧 ----------------
 	@Override
 	protected void doGet(HttpServletRequest req, HttpServletResponse res) throws ServletException, IOException {

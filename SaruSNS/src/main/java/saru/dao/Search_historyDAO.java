@@ -39,10 +39,6 @@ public final class Search_historyDAO {
 	// 取得
 	// ------------------------------------------------------------
 
-	/** 自分の検索履歴(新しい順、既定の件数) */
-	public static List<Search_history> find(int userId) throws SQLException {
-		return find(userId, DEFAULT_LIMIT);
-	}
 
 	/** 自分の検索履歴(新しい順、件数を指定) */
 	public static List<Search_history> find(int userId, int limit) throws SQLException {
