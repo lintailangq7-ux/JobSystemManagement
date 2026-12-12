@@ -183,12 +183,26 @@ public class PostsApiServlet extends HttpServlet {
 	    Integer userId = (Integer) req.getAttribute("apiUserId");
 
 	    String pathInfo = req.getPathInfo();
-	    if (pathInfo != null && pathInfo.length() > 1) { // POST /api/posts/12 は編集
-	    	updatePost(req, res, userId, pathInfo.substring(1));
-	    	return;
+	    Integer editId = null;
+	    if (pathInfo != null && pathInfo.length() > 1) {
+	        try {
+	            editId = Integer.parseInt(pathInfo.substring(1));
+	        } catch (NumberFormatException e) {
+	            ApiJson.error(res, 400, "無効な投稿IDです");
+	            return;
+	        }
 	    }
-
-		String ct = req.getContentType();
+	    String ct = req.getContentType();
+	    boolean multipart = ct != null && ct.startsWith("multipart/");
+	    if (editId == null && !multipart) {
+	        ApiJson.error(res, 400, "multipart/form-data で送ってください");
+	        return;
+	    }
+	    if (editId != null && req.getParameter("body") == null) {
+	        ApiJson.error(res, 400, "本文が送られていません");
+	        return;
+	    }
+		
 		if (ct == null || !ct.startsWith("multipart/")) {
 			ApiJson.error(res, 400, "multipart/form-data で送ってください");
 			return;
@@ -219,15 +233,28 @@ public class PostsApiServlet extends HttpServlet {
 			return;
 		}
 
-		if (imageParts.size() > 4 || audioParts.size() > 2) {
-			ApiJson.error(res, 400, "画像は4枚まで、音声は2つまでです");
-			return;
+		List<PostDao.MediaRow> kept = new ArrayList<>();
+		List<PostDao.MediaRow> removed = new ArrayList<>();
+		if (editId != null) {
+		    List<String> ids = List.of(trim(req.getParameter("removeMediaIds")).split(","));
+		    try {
+		        for (PostDao.MediaRow m : PostDao.mediaOf(editId)) {
+		            (ids.contains(String.valueOf(m.id())) ? removed : kept).add(m);
+		        }
+		    } catch (SQLException e) {
+		        throw new ServletException(e);
+		    }
 		}
-
-		if (body.isEmpty() && imageParts.isEmpty() && audioParts.isEmpty()) {
-	        ApiJson.error(res, 400, "本文・画像・音声のどれかを入れてください");
-	        return;
-	    }
+		long images = imageParts.size() + kept.stream().filter(m -> "image".equals(m.type())).count();
+		long audios = audioParts.size() + kept.stream().filter(m -> "audio".equals(m.type())).count();
+		if (images > 4 || audios > 2) {
+		    ApiJson.error(res, 400, "画像は4枚まで、音声は2つまでです");
+		    return;
+		}
+		if (body.isEmpty() && images == 0 && audios == 0) {
+		    ApiJson.error(res, 400, "本文・画像・音声のどれかを入れてください");
+		    return;
+		}
 
 		// ここで、アカウントの種類(見ざる・言わざる・聞かざる)による投稿の制限をかける(未確定)
 
@@ -318,22 +345,32 @@ public class PostsApiServlet extends HttpServlet {
 			}
 
 			// DBに登録(PostDao.create は、今のまま)
-			int postId = PostDao.create(userId, body, visibility, media);
+			int postId;
+			if (editId == null) {
+			    postId = PostDao.create(userId, body, visibility, media);
+			} else {
+			    postId = editId;
+			    List<Integer> removeIds = removed.stream().map(PostDao.MediaRow::id).toList();
+			    if (!PostDao.update(postId, userId, body, visibility, removeIds, media)) {
+			        deleteAll(saved);
+			        ApiJson.error(res, 403, "編集できません(権限がないか存在しません)");
+			        return;
+			    }
+			    for (PostDao.MediaRow m : removed) {
+			        deleteAll(List.of(uploadRoot.resolve("image".equals(m.type()) ? "images" : "audio").resolve(m.fileName())));
+			    }
+			}
 
-			 // ★ ここで自動タグを実際に付ける
-		    List<PostDao.MediaRow> createdMedia = PostDao.mediaOf(postId);
-		    for (int i = 0; i < createdMedia.size(); i++) {
-		        PostDao.MediaRow m = createdMedia.get(i);
-		        if ("image".equals(m.type())) {
-		            List<String> keywords = autoKeywordsList.get(i);
-		            for (String kw : keywords) {
-		                PostDao.addAutoTag(m.id(), kw);
-		                System.out.println("[AutoTag] タグ付け完了: mediaId=" + m.id() + " → " + kw);
-		            }
-		        }
-		    }
-		    
-			ApiJson.write(res, 201, "{\"id\":" + postId + "}");
+			// 新しく追加したメディアは、一覧の最後に並ぶ
+			List<PostDao.MediaRow> all = PostDao.mediaOf(postId);
+			int offset = all.size() - autoKeywordsList.size();
+			for (int i = 0; i < autoKeywordsList.size(); i++) {
+			    for (String kw : autoKeywordsList.get(i)) {
+			        PostDao.addAutoTag(all.get(offset + i).id(), kw);
+			    }
+			}
+
+			ApiJson.write(res, editId == null ? 201 : 200, "{\"id\":" + postId + "}");
 
 		} catch (SQLException e) {
 			for (Path f : saved) Files.deleteIfExists(f);
@@ -343,36 +380,7 @@ public class PostsApiServlet extends HttpServlet {
 			throw e;
 		}
 	}                                       
-		private void updatePost(HttpServletRequest req, HttpServletResponse res, Integer userId, String idStr)
-				throws ServletException, IOException {
-			int postId;
-			try {
-				postId = Integer.parseInt(idStr);
-			} catch (NumberFormatException e) {
-				ApiJson.error(res, 400, "無効な投稿IDです");
-				return;
-			}
-			String raw = req.getParameter("body");
-			if (raw == null) { // 送られていないときに、空で上書きしない
-				ApiJson.error(res, 400, "本文が送られていません");
-				return;
-			}
-			String newBody = raw.trim();
-			if (newBody.codePointCount(0, newBody.length()) > MAX_BODY) {
-				ApiJson.error(res, 400, "本文は" + MAX_BODY + "文字までです");
-				return;
-			}
-			try {
-				if (!PostDao.update(postId, userId, newBody)) {
-					ApiJson.error(res, 403, "編集できません(権限がないか存在しません)");
-					return;
-				}
-				ApiJson.write(res, 200, "{\"ok\":true}");
-			} catch (SQLException e) {
-				throw new ServletException(e);
-			}
-	}
-
+		
 
 	@Override
 	protected void doDelete(HttpServletRequest req, HttpServletResponse res) throws ServletException, IOException {

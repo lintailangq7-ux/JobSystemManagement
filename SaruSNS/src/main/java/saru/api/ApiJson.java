@@ -88,23 +88,24 @@ public final class ApiJson {
 			if (i > 0) sb.append(',');
 			Post p = posts.get(i);
 			sb.append(postJson(p, viewerId, viewerType,
-					mediaJson(media.getOrDefault(p.getId(), List.of()), viewerType)));
+			        mediaJson(media.getOrDefault(p.getId(), List.of()), viewerType, p.getUserId() == viewerId)));
 		}
 		return sb.append(']').toString();
 	}
 
 	public static String post(Post p, int viewerId, String viewerType) {
-		return postJson(p, viewerId, viewerType, mediaList(p.getId(), viewerType));
+	    return postJson(p, viewerId, viewerType,
+	            mediaList(p.getId(), viewerType, p.getUserId() == viewerId));
 	}
 	
 
 	/** メディアの一覧をJSONにする。見ている人の種類で、制限されたものを伏せる */
-	private static String mediaJson(List<PostDao.MediaRow> media, String viewerType) {
+	private static String mediaJson(List<PostDao.MediaRow> media, String viewerType, boolean mine) {
 		StringBuilder sb = new StringBuilder("[");
 		for (int i = 0; i < media.size(); i++) {
 			PostDao.MediaRow m = media.get(i);
-			boolean blocked = ("mizaru".equals(viewerType) && "image".equals(m.type()))
-					|| ("kikazaru".equals(viewerType) && "audio".equals(m.type()));
+			boolean blocked = !mine && (("mizaru".equals(viewerType) && "image".equals(m.type()))
+			        || ("kikazaru".equals(viewerType) && "audio".equals(m.type())));
 			if (i > 0) sb.append(',');
 			sb.append("{\"id\":").append(m.id())
 					.append(",\"type\":\"").append(m.type()).append("\"")
@@ -114,13 +115,13 @@ public final class ApiJson {
 	}
 
 	/** 1件の投稿のメディア(今までの呼び出しが動くように残す) */
-	private static String mediaList(int postId, String viewerType) {
-		try {
-			return mediaJson(PostDao.mediaOf(postId), viewerType);
-		} catch (Exception e) {
-			System.err.println("メディアの取得に失敗: " + e.getMessage());
-			return "[]";
-		}
+	private static String mediaList(int postId, String viewerType, boolean mine) {
+	    try {
+	        return mediaJson(PostDao.mediaOf(postId), viewerType, mine);
+	    } catch (Exception e) {
+	        System.err.println("メディアの取得に失敗: " + e.getMessage());
+	        return "[]";
+	    }
 	}
 	
 	private static String postJson(Post p, int viewerId, String viewerType, String mediaArray) {

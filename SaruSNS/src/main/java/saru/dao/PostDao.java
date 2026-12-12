@@ -337,17 +337,77 @@ public final class PostDao {
 	}
 	
 	/** 投稿編集 */
-	public static boolean update(int postId, int userId, String newBody) throws SQLException {
-	    try (Connection conn = Db.get();
-	         PreparedStatement ps = conn.prepareStatement(
-	             "UPDATE posts SET body = ? WHERE id = ? AND user_id = ?")) {
-	        ps.setString(1, newBody.isEmpty() ? null : newBody);
-	        ps.setInt(2, postId);
-	        ps.setInt(3, userId);
-	        return ps.executeUpdate() > 0;
+	public static boolean update(int postId, int userId, String body, String visibility,
+	        List<Integer> removeIds, List<NewMedia> media) throws SQLException {
+	    try (Connection conn = Db.get()) {
+	        conn.setAutoCommit(false);
+	        try {
+	            try (PreparedStatement ps = conn.prepareStatement(
+	                    "UPDATE posts SET body = ?, visibility = COALESCE(?, visibility) WHERE id = ? AND user_id = ?")) {
+	                ps.setString(1, body.isEmpty() ? null : body);
+	                ps.setString(2, visibility);
+	                ps.setInt(3, postId);
+	                ps.setInt(4, userId);
+	                if (ps.executeUpdate() == 0) {
+	                    conn.rollback();
+	                    return false;
+	                }
+	            }
+	            try (PreparedStatement ps = conn.prepareStatement("DELETE FROM media WHERE id = ? AND post_id = ?")) {
+	                for (int id : removeIds) {
+	                    ps.setInt(1, id);
+	                    ps.setInt(2, postId);
+	                    ps.executeUpdate();
+	                }
+	            }
+	            insertMedia(conn, postId, media);
+	            conn.commit();
+	            return true;
+	        } catch (SQLException | RuntimeException e) {
+	            conn.rollback();
+	            throw e;
+	        } finally {
+	            conn.setAutoCommit(true);
+	        }
 	    }
 	}
 
+	private static void insertMedia(Connection conn, int postId, List<NewMedia> media) throws SQLException {
+	    try (PreparedStatement ins = conn.prepareStatement(
+	            "INSERT INTO media (post_id, type, file_path, dhash) VALUES (?, ?, ?, ?)", Statement.RETURN_GENERATED_KEYS);
+	         PreparedStatement feat = conn.prepareStatement(
+	            "INSERT INTO media_features (media_id, kind, vec) VALUES (?, 'mfcc', ?)")) {
+	        for (NewMedia m : media) {
+	            ins.setInt(1, postId);
+	            ins.setString(2, m.type());
+	            ins.setString(3, m.fileName());
+	            if (m.dhash() == null) ins.setNull(4, Types.BIGINT);
+	            else ins.setLong(4, m.dhash());
+	            ins.executeUpdate();
+	            if (m.mfcc() != null) {
+	                try (ResultSet keys = ins.getGeneratedKeys()) {
+	                    keys.next();
+	                    feat.setInt(1, keys.getInt(1));
+	                }
+	                feat.setString(2, m.mfcc());
+	                feat.executeUpdate();
+	            }
+	        }
+	    }
+	}
+
+	
+	public static boolean isOwnMedia(int userId, int mediaId) throws SQLException {
+	    String sql = "SELECT 1 FROM media m JOIN posts p ON p.id = m.post_id WHERE m.id = ? AND p.user_id = ?";
+	    try (Connection conn = Db.get(); PreparedStatement ps = conn.prepareStatement(sql)) {
+	        ps.setInt(1, mediaId);
+	        ps.setInt(2, userId);
+	        try (ResultSet rs = ps.executeQuery()) {
+	            return rs.next();
+	        }
+	    }
+	}
+	
 	 static List<Post> query(String sql, Object... params) throws SQLException {
 		try (Connection conn = Db.get(); PreparedStatement ps = conn.prepareStatement(sql)) {
 			for (int i = 0; i < params.length; i++) {

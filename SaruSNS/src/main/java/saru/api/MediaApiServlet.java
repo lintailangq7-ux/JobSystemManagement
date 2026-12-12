@@ -74,7 +74,7 @@ public class MediaApiServlet extends HttpServlet {
 			String viewerType = PostDao.accountType(userId);
 			boolean blocked = ("mizaru".equals(viewerType) && "image".equals(m.type()))
 					|| ("kikazaru".equals(viewerType) && "audio".equals(m.type()));
-			if (blocked) {
+			if (blocked && !PostDao.isOwnMedia(userId, mediaId)) {
 				res.sendError(403);
 				return;
 			}
