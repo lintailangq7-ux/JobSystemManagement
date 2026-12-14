@@ -45,148 +45,145 @@ public class PostsApiServlet extends HttpServlet {
 
 	/** 画像・音声の保存先。 */
 	private Path uploadRoot;
-	
-	private static final class Candidate {
-	    final String fileName;
-	    final String keyword;
-	    final long dhash;
 
-	    Candidate(String fileName, String keyword, long dhash) {
-	        this.fileName = fileName;
-	        this.keyword = keyword;
-	        this.dhash = dhash;
-	    }
+	private static final class Candidate {
+		final String fileName;
+		final String keyword;
+		final long dhash;
+
+		Candidate(String fileName, String keyword, long dhash) {
+			this.fileName = fileName;
+			this.keyword = keyword;
+			this.dhash = dhash;
+		}
 	}
+
 	private List<Candidate> candidates = List.of();
 
 	public void init() throws ServletException {
-	    try {
-	        this.config = Config.load(getServletContext());
-	        this.uploadRoot = config.uploadDir;
+		try {
+			this.config = Config.load(getServletContext());
+			this.uploadRoot = config.uploadDir;
 
-	        // ✅ OSを判定してパスを自動切り替え
-	        String os = System.getProperty("os.name").toLowerCase();
-	        boolean isWindows = os.startsWith("windows");
-	        
-	        // ✅ 環境ごとに正しいパスを設定
-	        String candidateRoot = isWindows
-	            ? "C:/Users/246133/sanzaru-sns-uploads/candidates"  // ← ローカル
-	            : "/var/www/html/media/images/candidates";             // ← サーバー
+			// ✅ OSを判定してパスを自動切り替え
+			String os = System.getProperty("os.name").toLowerCase();
+			boolean isWindows = os.startsWith("windows");
 
-	        Path dir = Paths.get(candidateRoot);
-	        System.out.println("[AutoTag] OS: " + os);
-	        System.out.println("[AutoTag] パス: " + dir);
-	        System.out.println("[AutoTag] 存在: " + Files.exists(dir));
+			// ✅ 環境ごとに正しいパスを設定
+			String candidateRoot = isWindows
+					? "C:/Users/246133/sanzaru-sns-uploads/candidates" // ← ローカル
+					: "/var/www/html/media/images/candidates"; // ← サーバー
 
-	        List<Candidate> list = new ArrayList<>();
+			Path dir = Paths.get(candidateRoot);
+			System.out.println("[AutoTag] OS: " + os);
+			System.out.println("[AutoTag] パス: " + dir);
+			System.out.println("[AutoTag] 存在: " + Files.exists(dir));
 
-	        String[][] defs = {
-	            {"sports.jpg", "スポーツ"},
-	            {"entame.jpg", "エンタメ"},
-	            {"game.jpg", "ゲーム"},
-	            {"news.jpg", "ニュース"},
-	            {"ryokou.jpg", "旅行"},
-	            {"tpicJapan.jpg", "トレンド"},
-	            {"Yama.png", "山"},
-	            {"PayPayDome.png", "野球"},
-	            {"food.jpg", "料理"},
-	        };
+			List<Candidate> list = new ArrayList<>();
 
-	        for (String[] d : defs) {
-	            Path file = dir.resolve(d[0]);
-	            System.out.println("[AutoTag] 確認: " + file);
-	            
-	            if (Files.exists(file)) {
-	                BufferedImage img = ImageIO.read(file.toFile());
-	                if (img != null) {
-	                    long h = ImageHash.dHash(img);
-	                    list.add(new Candidate(d[0], d[1], h));
-	                    System.out.println("[AutoTag] ✅ " + d[0] + " → " + d[1] + " (dHash=" + h + ")");
-	                } else {
-	                    System.out.println("[AutoTag] ❌ 読み込めない: " + file);
-	                }
-	            } else {
-	                System.out.println("[AutoTag] ❌ 存在しない: " + file);
-	            }
-	        }
+			String[][] defs = {
+					{ "sports.jpg", "スポーツ" },
+					{ "entame.jpg", "エンタメ" },
+					{ "game.jpg", "ゲーム" },
+					{ "news.jpg", "ニュース" },
+					{ "ryokou.jpg", "旅行" },
+					{ "tpicJapan.jpg", "トレンド" },
+					{ "Yama.png", "山" },
+					{ "PayPayDome.png", "野球" },
+					{ "food.jpg", "料理" },
+			};
 
-	        this.candidates = List.copyOf(list);
-	        System.out.println("[AutoTag] ✅ 候補数: " + candidates.size());
+			for (String[] d : defs) {
+				Path file = dir.resolve(d[0]);
+				System.out.println("[AutoTag] 確認: " + file);
 
-	    } catch (IOException e) {
-	        throw new ServletException(e);
-	    }
+				if (Files.exists(file)) {
+					BufferedImage img = ImageIO.read(file.toFile());
+					if (img != null) {
+						long h = ImageHash.dHash(img);
+						list.add(new Candidate(d[0], d[1], h));
+						System.out.println("[AutoTag] ✅ " + d[0] + " → " + d[1] + " (dHash=" + h + ")");
+					} else {
+						System.out.println("[AutoTag] ❌ 読み込めない: " + file);
+					}
+				} else {
+					System.out.println("[AutoTag] ❌ 存在しない: " + file);
+				}
+			}
+
+			this.candidates = List.copyOf(list);
+			System.out.println("[AutoTag] ✅ 候補数: " + candidates.size());
+
+		} catch (IOException e) {
+			throw new ServletException(e);
+		}
 	}
-
-
-
-	
-	
 
 	@Override
 	protected void doGet(HttpServletRequest req, HttpServletResponse res) throws ServletException, IOException {
-	    Integer viewerId = (Integer) req.getAttribute("apiUserId");
-	    String path = req.getPathInfo() == null ? "" : req.getPathInfo().substring(1);
-	    
-	    try {
-	        String viewerType = PostDao.accountType(viewerId);
-	        
-	        if (path.isEmpty()) {
-	            boolean homeOnly = "true".equals(req.getParameter("homeOnly"));
-	            int limit = Math.max(1, Math.min(50, intParam(req.getParameter("limit"), 20))); // 1〜50件(既定は20)
-	            int before = Math.max(0, intParam(req.getParameter("before"), 0));            // この id より古いもの
+		Integer viewerId = (Integer) req.getAttribute("apiUserId");
+		String path = req.getPathInfo() == null ? "" : req.getPathInfo().substring(1);
 
-	            // 1件多く取って、続きがあるかを調べる
-	            List<Post> rows = PostDao.timeline(viewerId, homeOnly, before, limit + 1);
-	            boolean hasMore = rows.size() > limit;
-	            List<Post> posts = hasMore ? rows.subList(0, limit) : rows;
+		try {
+			String viewerType = PostDao.accountType(viewerId);
 
-	            ApiJson.write(res, 200,
-	                "{\"homeOnly\":" + homeOnly
-	                + ",\"hasMore\":" + hasMore
-	                + ",\"posts\":" + ApiJson.posts(posts, viewerId, viewerType) + "}");
-	        } else {
-	            // ✅ 詳細取得: /api/posts/{postId}
-	            int postId;
-	            try {
-	                postId = Integer.parseInt(path);
-	            } catch (NumberFormatException e) {
-	                ApiJson.error(res, 400, "無効な投稿IDです");
-	                return;
-	            }
-	            Post post = PostDao.findById(viewerId, postId);
-	            if (post == null) {
-	                ApiJson.error(res, 404, "投稿が見つかりません");
-	                return;
-	            }
-	            List<PostDao.MediaRow> mediaList = PostDao.mediaOf(postId);
-	            ApiJson.write(res, 200, ApiJson.post(post, viewerId, viewerType));
-	        }
-	    } catch (SQLException e) {
-	        throw new ServletException(e);
-	    }
+			if (path.isEmpty()) {
+				boolean homeOnly = "true".equals(req.getParameter("homeOnly"));
+				int limit = Math.max(1, Math.min(50, intParam(req.getParameter("limit"), 20))); // 1〜50件(既定は20)
+				int before = Math.max(0, intParam(req.getParameter("before"), 0)); // この id より古いもの
+
+				// 1件多く取って、続きがあるかを調べる
+				List<Post> rows = PostDao.timeline(viewerId, homeOnly, before, limit + 1);
+				boolean hasMore = rows.size() > limit;
+				List<Post> posts = hasMore ? rows.subList(0, limit) : rows;
+
+				ApiJson.write(res, 200,
+						"{\"homeOnly\":" + homeOnly
+								+ ",\"hasMore\":" + hasMore
+								+ ",\"posts\":" + ApiJson.posts(posts, viewerId, viewerType) + "}");
+			} else {
+				// ✅ 詳細取得: /api/posts/{postId}
+				int postId;
+				try {
+					postId = Integer.parseInt(path);
+				} catch (NumberFormatException e) {
+					ApiJson.error(res, 400, "無効な投稿IDです");
+					return;
+				}
+				Post post = PostDao.findById(viewerId, postId);
+				if (post == null) {
+					ApiJson.error(res, 404, "投稿が見つかりません");
+					return;
+				}
+				List<PostDao.MediaRow> mediaList = PostDao.mediaOf(postId);
+				ApiJson.write(res, 200, ApiJson.post(post, viewerId, viewerType));
+			}
+		} catch (SQLException e) {
+			throw new ServletException(e);
+		}
 	}
 
 	@Override
 	protected void doPost(HttpServletRequest req, HttpServletResponse res) throws ServletException, IOException {
-	    try {
-	        doPostMain(req, res);
-	    } catch (Throwable t) {
-	        log("★doPostで例外", t);
-	        if (!res.isCommitted()) {
-	            ApiJson.error(res, 500, t.toString());
-	        }
-	    }
+		try {
+			doPostMain(req, res);
+		} catch (Throwable t) {
+			log("★doPostで例外", t);
+			if (!res.isCommitted()) {
+				ApiJson.error(res, 500, t.toString());
+			}
+		}
 	}
-	protected void doPostMain(HttpServletRequest req, HttpServletResponse res) throws ServletException, IOException {
-	    req.setCharacterEncoding("UTF-8");
-	    Integer userId = (Integer) req.getAttribute("apiUserId");
 
-	    String pathInfo = req.getPathInfo();
-	    if (pathInfo != null && pathInfo.length() > 1) { // POST /api/posts/12 は編集
-	    	updatePost(req, res, userId, pathInfo.substring(1));
-	    	return;
-	    }
+	protected void doPostMain(HttpServletRequest req, HttpServletResponse res) throws ServletException, IOException {
+		req.setCharacterEncoding("UTF-8");
+		Integer userId = (Integer) req.getAttribute("apiUserId");
+
+		String pathInfo = req.getPathInfo();
+		if (pathInfo != null && pathInfo.length() > 1) { // POST /api/posts/12 は編集
+			updatePost(req, res, userId, pathInfo.substring(1));
+			return;
+		}
 
 		String ct = req.getContentType();
 		if (ct == null || !ct.startsWith("multipart/")) {
@@ -195,7 +192,8 @@ public class PostsApiServlet extends HttpServlet {
 		}
 		String body = trim(req.getParameter("body"));
 		String visibility = trim(req.getParameter("visibility"));
-		if (visibility.isEmpty()) visibility = "public";
+		if (visibility.isEmpty())
+			visibility = "public";
 		if (!VISIBILITIES.contains(visibility)) {
 			ApiJson.error(res, 400, "公開範囲が正しくありません");
 			return;
@@ -206,14 +204,14 @@ public class PostsApiServlet extends HttpServlet {
 		}
 
 		List<Part> imageParts;
-	    List<Part> audioParts;
+		List<Part> audioParts;
 		try {
 			imageParts = req.getParts().stream()
-	                .filter(p -> "images".equals(p.getName()) && p.getSize() > 0)
-	                .toList();
-	        audioParts = req.getParts().stream()
-	                .filter(p -> "audios".equals(p.getName()) && p.getSize() > 0)
-	                .toList();
+					.filter(p -> "images".equals(p.getName()) && p.getSize() > 0)
+					.toList();
+			audioParts = req.getParts().stream()
+					.filter(p -> "audios".equals(p.getName()) && p.getSize() > 0)
+					.toList();
 		} catch (IllegalStateException e) { // @MultipartConfig の上限を超えた
 			ApiJson.error(res, 413, "ファイルが大きすぎます(画像は5MB、音声は20MBまで)");
 			return;
@@ -225,9 +223,9 @@ public class PostsApiServlet extends HttpServlet {
 		}
 
 		if (body.isEmpty() && imageParts.isEmpty() && audioParts.isEmpty()) {
-	        ApiJson.error(res, 400, "本文・画像・音声のどれかを入れてください");
-	        return;
-	    }
+			ApiJson.error(res, 400, "本文・画像・音声のどれかを入れてください");
+			return;
+		}
 
 		// ここで、アカウントの種類(見ざる・言わざる・聞かざる)による投稿の制限をかける(未確定)
 
@@ -242,11 +240,14 @@ public class PostsApiServlet extends HttpServlet {
 		try {
 			for (Part p : imageParts) {
 				// 読み込む前に、大きすぎるものを止める(メモリを使いすぎないため)
-				if (p.getSize() > MAX_IMAGE) throw new IllegalArgumentException("画像は1枚5MBまでです");
+				if (p.getSize() > MAX_IMAGE)
+					throw new IllegalArgumentException("画像は1枚5MBまでです");
 				byte[] data = p.getInputStream().readAllBytes();
-				if (data.length > MAX_IMAGE) throw new IllegalArgumentException("画像は1枚5MBまでです");
+				if (data.length > MAX_IMAGE)
+					throw new IllegalArgumentException("画像は1枚5MBまでです");
 				String ext = imageExtension(data);
-				if (ext == null) throw new IllegalArgumentException("画像は jpg / png / gif のみ使えます");
+				if (ext == null)
+					throw new IllegalArgumentException("画像は jpg / png / gif のみ使えます");
 				imageDatas.add(data);
 				imageExts.add(ext);
 			}
@@ -254,8 +255,10 @@ public class PostsApiServlet extends HttpServlet {
 				String name = p.getSubmittedFileName();
 				int dot = name == null ? -1 : name.lastIndexOf('.');
 				String ext = dot < 0 ? "" : name.substring(dot + 1).toLowerCase(java.util.Locale.ROOT);
-				if (!AUDIO_EXT.contains(ext)) throw new IllegalArgumentException("音声は wav / mp3 / m4a / aac / ogg のみ使えます");
-				if (p.getSize() > MAX_AUDIO) throw new IllegalArgumentException("音声は1つ10MBまでです");
+				if (!AUDIO_EXT.contains(ext))
+					throw new IllegalArgumentException("音声は wav / mp3 / m4a / aac / ogg のみ使えます");
+				if (p.getSize() > MAX_AUDIO)
+					throw new IllegalArgumentException("音声は1つ10MBまでです");
 				audioExts.add(ext);
 			}
 		} catch (IllegalArgumentException e) {
@@ -285,17 +288,17 @@ public class PostsApiServlet extends HttpServlet {
 				media.add(new PostDao.NewMedia("image", fileName, hash, null));
 				// ★ 自動タグ付け
 				List<String> matched = new ArrayList<>();
-		        if (hash != null) {
-		            for (Candidate c : candidates) {
-		                int distance = Long.bitCount(hash ^ c.dhash);
-		                if (distance <= 12) {  // 閾値
-		                    System.out.println("[AutoTag] 類似検出: " + c.keyword + " (distance=" + distance + ")");
-		                    matched.add(c.keyword);
-		                }
-		            }
-		        }
-		        autoKeywordsList.add(matched);
-		    }
+				if (hash != null) {
+					for (Candidate c : candidates) {
+						int distance = Long.bitCount(hash ^ c.dhash);
+						if (distance <= 12) { // 閾値
+							System.out.println("[AutoTag] 類似検出: " + c.keyword + " (distance=" + distance + ")");
+							matched.add(c.keyword);
+						}
+					}
+				}
+				autoKeywordsList.add(matched);
+			}
 
 			// 音声:uploadDir/audio/ に、UUID の名前で保存する
 			Path audioDir = config.uploadDir.resolve("audio");
@@ -313,113 +316,111 @@ public class PostsApiServlet extends HttpServlet {
 				float[] v = AudioConverter.mfcc(data, ext); // WAV 以外は ffmpeg で変換して作る
 				String mfcc = v == null ? null : AudioFeature.toText(v);
 				media.add(new PostDao.NewMedia("audio", fileName, null, mfcc));
-				
+
 				autoKeywordsList.add(List.of());
 			}
 
 			// DBに登録(PostDao.create は、今のまま)
 			int postId = PostDao.create(userId, body, visibility, media);
 
-			 // ★ ここで自動タグを実際に付ける
-		    List<PostDao.MediaRow> createdMedia = PostDao.mediaOf(postId);
-		    for (int i = 0; i < createdMedia.size(); i++) {
-		        PostDao.MediaRow m = createdMedia.get(i);
-		        if ("image".equals(m.type())) {
-		            List<String> keywords = autoKeywordsList.get(i);
-		            for (String kw : keywords) {
-		                PostDao.addAutoTag(m.id(), kw);
-		                System.out.println("[AutoTag] タグ付け完了: mediaId=" + m.id() + " → " + kw);
-		            }
-		        }
-		    }
-		    
+			// ★ ここで自動タグを実際に付ける
+			List<PostDao.MediaRow> createdMedia = PostDao.mediaOf(postId);
+			for (int i = 0; i < createdMedia.size(); i++) {
+				PostDao.MediaRow m = createdMedia.get(i);
+				if ("image".equals(m.type())) {
+					List<String> keywords = autoKeywordsList.get(i);
+					for (String kw : keywords) {
+						PostDao.addAutoTag(m.id(), kw);
+						System.out.println("[AutoTag] タグ付け完了: mediaId=" + m.id() + " → " + kw);
+					}
+				}
+			}
+
 			ApiJson.write(res, 201, "{\"id\":" + postId + "}");
 
 		} catch (SQLException e) {
-			for (Path f : saved) Files.deleteIfExists(f);
+			for (Path f : saved)
+				Files.deleteIfExists(f);
 			throw new ServletException(e); // doPost は SQLException を投げられないので、包む
 		} catch (IOException | RuntimeException e) {
-			for (Path f : saved) Files.deleteIfExists(f);
+			for (Path f : saved)
+				Files.deleteIfExists(f);
 			throw e;
 		}
-	}                                       
-		private void updatePost(HttpServletRequest req, HttpServletResponse res, Integer userId, String idStr)
-				throws ServletException, IOException {
-			int postId;
-			try {
-				postId = Integer.parseInt(idStr);
-			} catch (NumberFormatException e) {
-				ApiJson.error(res, 400, "無効な投稿IDです");
-				return;
-			}
-			String raw = req.getParameter("body");
-			if (raw == null) { // 送られていないときに、空で上書きしない
-				ApiJson.error(res, 400, "本文が送られていません");
-				return;
-			}
-			String newBody = raw.trim();
-			if (newBody.codePointCount(0, newBody.length()) > MAX_BODY) {
-				ApiJson.error(res, 400, "本文は" + MAX_BODY + "文字までです");
-				return;
-			}
-			try {
-				if (!PostDao.update(postId, userId, newBody)) {
-					ApiJson.error(res, 403, "編集できません(権限がないか存在しません)");
-					return;
-				}
-				ApiJson.write(res, 200, "{\"ok\":true}");
-			} catch (SQLException e) {
-				throw new ServletException(e);
-			}
 	}
 
+	private void updatePost(HttpServletRequest req, HttpServletResponse res, Integer userId, String idStr)
+			throws ServletException, IOException {
+		int postId;
+		try {
+			postId = Integer.parseInt(idStr);
+		} catch (NumberFormatException e) {
+			ApiJson.error(res, 400, "無効な投稿IDです");
+			return;
+		}
+		String raw = req.getParameter("body");
+		if (raw == null) { // 送られていないときに、空で上書きしない
+			ApiJson.error(res, 400, "本文が送られていません");
+			return;
+		}
+		String newBody = raw.trim();
+		if (newBody.codePointCount(0, newBody.length()) > MAX_BODY) {
+			ApiJson.error(res, 400, "本文は" + MAX_BODY + "文字までです");
+			return;
+		}
+		try {
+			if (!PostDao.update(postId, userId, newBody)) {
+				ApiJson.error(res, 403, "編集できません(権限がないか存在しません)");
+				return;
+			}
+			ApiJson.write(res, 200, "{\"ok\":true}");
+		} catch (SQLException e) {
+			throw new ServletException(e);
+		}
+	}
 
 	@Override
 	protected void doDelete(HttpServletRequest req, HttpServletResponse res) throws ServletException, IOException {
-	    req.setCharacterEncoding("UTF-8");
-	    Integer userId = (Integer) req.getAttribute("apiUserId");
-	    if (userId == null) {
-	        ApiJson.error(res, 401, "ログインが必要です");
-	        return;
-	    }
+		req.setCharacterEncoding("UTF-8");
+		Integer userId = (Integer) req.getAttribute("apiUserId");
+		if (userId == null) {
+			ApiJson.error(res, 401, "ログインが必要です");
+			return;
+		}
 
-	    String idStr = req.getPathInfo() == null ? null : req.getPathInfo().substring(1);
-	    if (idStr == null || idStr.isBlank()) {
-	        ApiJson.error(res, 400, "投稿IDを指定してください");
-	        return;
-	    }
+		String idStr = req.getPathInfo() == null ? null : req.getPathInfo().substring(1);
+		if (idStr == null || idStr.isBlank()) {
+			ApiJson.error(res, 400, "投稿IDを指定してください");
+			return;
+		}
 
-	    int postId;
-	    try {
-	        postId = Integer.parseInt(idStr);
-	    } catch (NumberFormatException e) {
-	        ApiJson.error(res, 400, "無効な投稿IDです");
-	        return;
-	    }
+		int postId;
+		try {
+			postId = Integer.parseInt(idStr);
+		} catch (NumberFormatException e) {
+			ApiJson.error(res, 400, "無効な投稿IDです");
+			return;
+		}
 
-	    try {
-	    	List<PostDao.MediaRow> files = PostDao.mediaOf(postId); // ① 先に控える
-	    	if (!PostDao.delete(postId, userId)) {                  // ② 持ち主でなければ false
-	    		ApiJson.error(res, 403, "削除できません(権限がないか存在しません)");
-	    		return;
-	    	}
-	    	for (PostDao.MediaRow f : files) {                      // ③ 消せたら、ファイルを消す
-	    		Path file = uploadRoot.resolve("image".equals(f.type()) ? "images" : "audio").resolve(f.fileName());
-	    		try {
-	    			Files.deleteIfExists(file);
-	    		} catch (IOException e) {
-	    			getServletContext().log("ファイルを消せませんでした: " + file, e);
-	    		}
-	    	}
-	    	ApiJson.write(res, 200, "{\"ok\":true}");
-	    } catch (SQLException e) {
-	    	throw new ServletException(e);
-	    }
+		try {
+			List<PostDao.MediaRow> files = PostDao.mediaOf(postId); // ① 先に控える
+			if (!PostDao.delete(postId, userId)) { // ② 持ち主でなければ false
+				ApiJson.error(res, 403, "削除できません(権限がないか存在しません)");
+				return;
+			}
+			for (PostDao.MediaRow f : files) { // ③ 消せたら、ファイルを消す
+				Path file = uploadRoot.resolve("image".equals(f.type()) ? "images" : "audio").resolve(f.fileName());
+				try {
+					Files.deleteIfExists(file);
+				} catch (IOException e) {
+					getServletContext().log("ファイルを消せませんでした: " + file, e);
+				}
+			}
+			ApiJson.write(res, 200, "{\"ok\":true}");
+		} catch (SQLException e) {
+			throw new ServletException(e);
+		}
 	}
-	
-	
-
-
 
 	private Path newFile(String folder, String ext) throws IOException { // static を外す
 		Path dir = uploadRoot.resolve(folder);
@@ -428,17 +429,18 @@ public class PostsApiServlet extends HttpServlet {
 	}
 
 	/** 画像の中身を見て、拡張子を決める(jpg / png / gif 以外は null) */
-	private static String imageExtension(byte[] data) throws IOException {
+	static String imageExtension(byte[] data) throws IOException {
 		try (ImageInputStream in = ImageIO.createImageInputStream(new ByteArrayInputStream(data))) {
 			Iterator<ImageReader> readers = ImageIO.getImageReaders(in);
-			if (!readers.hasNext()) return null;
+			if (!readers.hasNext())
+				return null;
 			ImageReader reader = readers.next();
 			try {
 				return switch (reader.getFormatName().toLowerCase(Locale.ROOT)) {
-					case "jpeg" -> "jpg";
-					case "png" -> "png";
-					case "gif" -> "gif";
-					default -> null;
+				case "jpeg" -> "jpg";
+				case "png" -> "png";
+				case "gif" -> "gif";
+				default -> null;
 				};
 			} finally {
 				reader.dispose();
@@ -447,7 +449,8 @@ public class PostsApiServlet extends HttpServlet {
 	}
 
 	private static String extensionOf(String name) {
-		if (name == null) return "";
+		if (name == null)
+			return "";
 		int i = name.lastIndexOf('.');
 		return i < 0 ? "" : name.substring(i + 1).toLowerCase(Locale.ROOT);
 	}
@@ -461,7 +464,7 @@ public class PostsApiServlet extends HttpServlet {
 			}
 		}
 	}
-	
+
 	private static int intParam(String s, int def) {
 		try {
 			return s == null ? def : Integer.parseInt(s.trim());
