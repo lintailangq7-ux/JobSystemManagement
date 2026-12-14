@@ -116,19 +116,20 @@ public final class CommentDAO {
 	}
 
 	/** 配信用:コメントの画像・音声1件と、そのコメントがある投稿の id */
-	public record MediaFile(int postId, String type, String fileName) {}
+	public record MediaFile(int postId, int userId, String type, String fileName) {}
 
 	public static MediaFile findMedia(int mediaId) throws SQLException {
-		String sql = "SELECT c.post_id, m.type, m.file_path FROM comment_media m "
-				+ "JOIN comments c ON c.id = m.comment_id WHERE m.id = ?";
-		try (Connection conn = Db.get(); PreparedStatement ps = conn.prepareStatement(sql)) {
-			ps.setInt(1, mediaId);
-			try (ResultSet rs = ps.executeQuery()) {
-				return rs.next()
-						? new MediaFile(rs.getInt("post_id"), rs.getString("type"), rs.getString("file_path"))
-						: null;
-			}
-		}
+	    String sql = "SELECT c.post_id, c.user_id, m.type, m.file_path FROM comment_media m "
+	            + "JOIN comments c ON c.id = m.comment_id WHERE m.id = ?";
+	    try (Connection conn = Db.get(); PreparedStatement ps = conn.prepareStatement(sql)) {
+	        ps.setInt(1, mediaId);
+	        try (ResultSet rs = ps.executeQuery()) {
+	            return rs.next()
+	                    ? new MediaFile(rs.getInt("post_id"), rs.getInt("user_id"),
+	                            rs.getString("type"), rs.getString("file_path"))
+	                    : null;
+	        }
+	    }
 	}
 
 	private static Comment map(ResultSet rs) throws SQLException {

@@ -92,8 +92,9 @@ public class CommentAPI extends HttpServlet {
 					.append(",\"media\":[");
 				for (int j = 0; j < c.getMedia().size(); j++) {
 					CommentMedia m = c.getMedia().get(j);
-					boolean blocked = ("mizaru".equals(viewerType) && "image".equals(m.getType()))
-							|| ("kikazaru".equals(viewerType) && "audio".equals(m.getType()));
+					boolean blocked = c.getUser_id() != viewerId
+					        && (("mizaru".equals(viewerType) && "image".equals(m.getType()))
+					        || ("kikazaru".equals(viewerType) && "audio".equals(m.getType())));
 					if (j > 0) json.append(",");
 					json.append("{\"id\":").append(m.getId())
 						.append(",\"type\":").append(quote(m.getType()))

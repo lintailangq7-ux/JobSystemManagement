@@ -61,28 +61,29 @@ public class MediaApiServlet extends HttpServlet {
 		String path = req.getPathInfo() == null ? "" : req.getPathInfo().substring(1);
 		int mediaId;
 		if (path.startsWith("comment/")) {
-		    try {
-		        CommentDAO.MediaFile cm = CommentDAO.findMedia(Integer.parseInt(path.substring(8)));
-		        if (cm == null || PostDao.findById(userId, cm.postId()) == null) {
-		            res.sendError(404);
-		            return;
-		        }
-		        String type = PostDao.accountType(userId);
-		        if (("mizaru".equals(type) && "image".equals(cm.type()))
-		                || ("kikazaru".equals(type) && "audio".equals(cm.type()))) {
-		            res.sendError(403);
-		            return;
-		        }
-		        Path file = uploadRoot.resolve("image".equals(cm.type()) ? "images" : "audio")
-		                .resolve(cm.fileName());
-		        if (Files.isRegularFile(file)) send(req, res, file);
-		        else res.sendError(404);
-		    } catch (NumberFormatException e) {
-		        res.sendError(404);
-		    } catch (SQLException e) {
-		        throw new ServletException(e);
-		    }
-		    return;
+			try {
+				CommentDAO.MediaFile cm = CommentDAO.findMedia(Integer.parseInt(path.substring(8)));
+				if (cm == null || PostDao.findById(userId, cm.postId()) == null) {
+					res.sendError(404);
+					return;
+				}
+				String type = PostDao.accountType(userId);
+				boolean mine = cm.userId() == userId; // 自分のコメント
+				if (!mine && (("mizaru".equals(type) && "image".equals(cm.type()))
+						|| ("kikazaru".equals(type) && "audio".equals(cm.type())))) {
+					res.sendError(403);
+					return;
+				}
+				Path file = uploadRoot.resolve("image".equals(cm.type()) ? "images" : "audio")
+						.resolve(cm.fileName());
+				if (Files.isRegularFile(file)) send(req, res, file);
+				else res.sendError(404);
+			} catch (NumberFormatException e) {
+				res.sendError(404);
+			} catch (SQLException e) {
+				throw new ServletException(e);
+			}
+			return;
 		}
 		try {
 			mediaId = Integer.parseInt(path);
