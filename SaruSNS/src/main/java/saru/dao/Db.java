@@ -158,7 +158,20 @@ public final class Db {
 		 FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
 		  UNIQUE KEY uq_search_user_type_keyword (user_id, type, keyword),
 		  INDEX idx_search_history_recent (user_id, searched_at)
-	   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;"""
+	   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;""",
+	   """
+	   CREATE TABLE IF NOT EXISTS password_reset_tokens (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  user_id INT NOT NULL,
+  token_hash CHAR(64) NOT NULL,
+  expires_at DATETIME NOT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+  UNIQUE KEY uq_reset_token_hash (token_hash),
+  INDEX idx_reset_expires (expires_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+	   """
+		
 	};
 	private Db() {}
 

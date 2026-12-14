@@ -31,7 +31,8 @@ public class ApiFilter extends HttpFilter {
 		}
 
 		String path = req.getRequestURI().substring(req.getContextPath().length());
-		if (path.equals("/api/ping") || path.equals("/api/login") || path.equals("/api/register")) {
+		if (path.equals("/api/ping") || path.equals("/api/login") || path.equals("/api/register") || path.equals("/api/password")|| path.endsWith("reset-password.html")
+				|| path.contains("/api/password")) {
 			chain.doFilter(req, res);
 			return;
 		}

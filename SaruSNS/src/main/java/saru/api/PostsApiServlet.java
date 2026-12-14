@@ -169,7 +169,60 @@ public class PostsApiServlet extends HttpServlet {
 
 	@Override
 	protected void doPost(HttpServletRequest req, HttpServletResponse res) throws ServletException, IOException {
-	    try {
+
+		req.setCharacterEncoding("UTF-8");
+		Integer userId = (Integer) req.getAttribute("apiUserId");
+
+		String pathInfo = req.getPathInfo();
+		if (pathInfo != null && pathInfo.length() > 1) { // POST /api/posts/12 は編集
+			updatePost(req, res, userId, pathInfo.substring(1));
+			return;
+		}
+
+		String ct = req.getContentType();
+		if (ct == null || !ct.startsWith("multipart/")) {
+			ApiJson.error(res, 400, "multipart/form-data で送ってください");
+			return;
+		}
+		String body = trim(req.getParameter("body"));
+		String visibility = trim(req.getParameter("visibility"));
+		if (visibility.isEmpty()) visibility = "public";
+		if (!VISIBILITIES.contains(visibility)) {
+			ApiJson.error(res, 400, "公開範囲が正しくありません");
+			return;
+		}
+		if (body.codePointCount(0, body.length()) > MAX_BODY) {
+			ApiJson.error(res, 400, "本文は" + MAX_BODY + "文字までです");
+			return;
+		}
+
+		List<Part> imageParts;
+		List<Part> audioParts;
+		try {
+			imageParts = req.getParts().stream()
+					.filter(p -> "images".equals(p.getName()) && p.getSize() > 0)
+					.toList();
+			audioParts = req.getParts().stream()
+					.filter(p -> "audios".equals(p.getName()) && p.getSize() > 0)
+					.toList();
+		} catch (IllegalStateException e) { // @MultipartConfig の上限を超えた
+			ApiJson.error(res, 413, "ファイルが大きすぎます(画像は5MB、音声は10MBまで)");
+			return;
+		}
+
+		if (imageParts.size() > 4 || audioParts.size() > 2) {
+			ApiJson.error(res, 400, "画像は4枚まで、音声は2つまでです");
+			return;
+		}
+
+		if (body.isEmpty() && imageParts.isEmpty() && audioParts.isEmpty()) {
+			ApiJson.error(res, 400, "本文・画像・音声のどれかを入れてください");
+			return;
+		}
+
+		// ここで、アカウントの種類(見ざる・言わざる・聞かざる)による投稿の制限をかける(未確定)
+
+		try {
 	        doPostMain(req, res);
 	    } catch (Throwable t) {
 	        log("★doPostで例外", t);
