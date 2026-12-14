@@ -19,6 +19,7 @@ public final class HistoryDAO {
 			       u.user_name AS author_user_name,
 			       u.user_mail AS author_user_mail,
 			       u.account_type AS author_type,
+			       u.icon_path AS author_icon,
 			       (SELECT COUNT(*) FROM likes WHERE post_id = p.id) AS like_count,
 			       EXISTS(SELECT 1 FROM likes WHERE post_id = p.id AND user_id = ?) AS liked,
 			       (SELECT COUNT(*) FROM comments WHERE post_id = p.id) AS reply_count

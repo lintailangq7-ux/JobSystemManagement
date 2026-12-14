@@ -86,6 +86,17 @@ public final class UserDao {
 		}
 	}
 	
+	public static void setFollow(int followerId, int followeeId, boolean following) throws SQLException {
+	    String sql = following
+	            ? "INSERT IGNORE INTO follows (follower_id, followee_id) VALUES (?, ?)"
+	            : "DELETE FROM follows WHERE follower_id = ? AND followee_id = ?";
+	    try (Connection conn = Db.get(); PreparedStatement ps = conn.prepareStatement(sql)) {
+	        ps.setInt(1, followerId);
+	        ps.setInt(2, followeeId);
+	        ps.executeUpdate();
+	    }
+	}
+	
 	public static boolean updateProfile(int id, String displayName, String bio, LocalDate birthday, String iconPath, String backgroundPath) throws SQLException {
 	    try (Connection conn = Db.get()) {
 	        StringBuilder sql = new StringBuilder("UPDATE users SET ");
