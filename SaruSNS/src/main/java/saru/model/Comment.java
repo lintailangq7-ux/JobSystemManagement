@@ -1,6 +1,8 @@
 package saru.model;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
 
 public class Comment {
     private int id;
@@ -13,6 +15,9 @@ public class Comment {
     private String author_type;
     private int like_count;
     private boolean liked;
+    private List<CommentMedia> media = new ArrayList<>();
+    public List<CommentMedia> getMedia() { return media; }
+    public void setMedia(List<CommentMedia> media) { this.media = media; }
 
     public Comment() {}
 

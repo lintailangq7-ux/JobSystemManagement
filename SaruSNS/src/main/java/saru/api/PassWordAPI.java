@@ -28,8 +28,6 @@ import saru.model.PassWord;
 public class PassWordAPI extends HttpServlet {
 	private static final long serialVersionUID = 1L;
 
-	// 再設定画面のURL(あとで作る画面に合わせて変更)
-	private static final String RESET_URL = "http://localhost:8080/SaruSNS/api/password";
 	// トークンの有効期限(分)
 	private static final int EXPIRE_MINUTES = 30;
 
@@ -38,9 +36,28 @@ public class PassWordAPI extends HttpServlet {
 	@Override
 	protected void doGet(HttpServletRequest req, HttpServletResponse res)
 			throws ServletException, IOException {
+
+		// ロゴ画像の配信: GET /api/password?logo=1
+		if (req.getParameter("logo") != null) {
+			String[] paths = {
+				"/images/sansalutalk_logo_head_text_transparent.png",
+				"/images/png/sansalutalk_logo_head_text_transparent.png"
+			};
+			for (String path : paths) {
+				try (java.io.InputStream in = getServletContext().getResourceAsStream(path)) {
+					if (in != null) {
+						res.setContentType("image/png");
+						in.transferTo(res.getOutputStream());
+						return;
+					}
+				}
+			}
+			res.sendError(404);
+			return;
+		}
+
 		req.getRequestDispatcher("/reset-password.html").forward(req, res);
 	}
-
 	@Override
 	protected void doPost(HttpServletRequest req, HttpServletResponse res)
 			throws ServletException, IOException {
@@ -69,7 +86,7 @@ public class PassWordAPI extends HttpServlet {
 
 				String body = "パスワード再設定のご依頼を受け付けました。\n"
 						+ "下のURLから、" + EXPIRE_MINUTES + "分以内に再設定してください。\n\n"
-						+ RESET_URL + "?token=" + token + "\n\n"
+						+ resetBaseUrl(req) + "?token=" + token + "\n\n"
 						+ "心当たりがない場合は、このメールを破棄してください。";
 
 				MailUtil.send(pa.getUser_Mail(),
@@ -85,6 +102,24 @@ public class PassWordAPI extends HttpServlet {
 		} catch (SQLException | MessagingException e) {
 			throw new ServletException(e);
 		}
+	}
+
+	/**
+	 * メールのリンクの基準URL。
+	 *  1) 環境変数 / VM引数 RESET_BASE_URL があればそれを使う(例: http://192.168.0.5:8080/sarusns/api/password)
+	 *  2) なければ、アプリがこのAPIを呼んだときのホスト名で作る
+	 *     (エミュレーターなら 10.0.2.2、実機ならPCのIPアドレスになり、そのまま開ける)
+	 */
+	private static String resetBaseUrl(HttpServletRequest req) {
+		String v = System.getenv("RESET_BASE_URL");
+		if (v == null || v.isBlank()) {
+			v = System.getProperty("RESET_BASE_URL");
+		}
+		if (v != null && !v.isBlank()) {
+			return v.trim();
+		}
+		return req.getScheme() + "://" + req.getServerName() + ":" + req.getServerPort()
+				+ req.getContextPath() + "/api/password";
 	}
 
 	// 推測できないトークンを作る

@@ -150,11 +150,13 @@ public final class ApiJson {
 	            + ",\"displayName\":" + str(u.getUser_Name())
 	            + ",\"bio\":" + str(u.getBio())
 	            + ",\"iconPath\":" + str(u.getIconPath())
-	            + ",\"backgroundPath\":" + str(u.getBackgroundPath()) // ✅ 追加
+	            + ",\"backgroundPath\":" + str(u.getBackgroundPath())
 	            + ",\"type\":" + str(u.getType().getKey())
 	            + ",\"followingCount\":" + u.getFollowingCount()
 	            + ",\"followerCount\":" + u.getFollowerCount()
-	            + ",\"postCount\":" + u.getPostCount() + "}";
+	            + ",\"postCount\":" + u.getPostCount()
+	            + ",\"followed\":" + u.isFollowedByViewer()
+	            + "}";
 	}
 
 

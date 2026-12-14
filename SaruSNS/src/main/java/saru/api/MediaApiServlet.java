@@ -22,6 +22,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import saru.Config;
+import saru.dao.CommentDAO;
 import saru.dao.PostDao;
 
 /** GET /api/media/{id} → 画像・音声のファイル(権限を確認してから返す) */
@@ -59,6 +60,31 @@ public class MediaApiServlet extends HttpServlet {
 		Integer userId = (Integer) req.getAttribute("apiUserId");
 		String path = req.getPathInfo() == null ? "" : req.getPathInfo().substring(1);
 		int mediaId;
+		if (path.startsWith("comment/")) {
+			try {
+				CommentDAO.MediaFile cm = CommentDAO.findMedia(Integer.parseInt(path.substring(8)));
+				if (cm == null || PostDao.findById(userId, cm.postId()) == null) {
+					res.sendError(404);
+					return;
+				}
+				String type = PostDao.accountType(userId);
+				boolean mine = cm.userId() == userId; // 自分のコメント
+				if (!mine && (("mizaru".equals(type) && "image".equals(cm.type()))
+						|| ("kikazaru".equals(type) && "audio".equals(cm.type())))) {
+					res.sendError(403);
+					return;
+				}
+				Path file = uploadRoot.resolve("image".equals(cm.type()) ? "images" : "audio")
+						.resolve(cm.fileName());
+				if (Files.isRegularFile(file)) send(req, res, file);
+				else res.sendError(404);
+			} catch (NumberFormatException e) {
+				res.sendError(404);
+			} catch (SQLException e) {
+				throw new ServletException(e);
+			}
+			return;
+		}
 		try {
 			mediaId = Integer.parseInt(path);
 		} catch (NumberFormatException e) {
