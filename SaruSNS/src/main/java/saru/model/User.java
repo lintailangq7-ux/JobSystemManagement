@@ -1,7 +1,6 @@
 package saru.model;
 
-import java.time.Instant;
-import java.time.ZoneId;
+import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 
 import saru.AccountType;
@@ -15,7 +14,7 @@ public class User {
 	private String iconPath;  // ✅ 追加
 	private String backgroundPath;
 	private AccountType type;
-	private long createdAt;
+	private LocalDateTime createdAt;
 	private int followingCount;
 	private int followerCount;
 	private int postCount;
@@ -45,8 +44,8 @@ public class User {
 	public AccountType getType() { return type; }
 	public void setType(AccountType type) { this.type = type; }
 
-	public long getCreatedAt() { return createdAt; }
-	public void setCreatedAt(long createdAt) { this.createdAt = createdAt; }
+	public LocalDateTime getCreatedAt() { return createdAt; }
+	public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }
 
 	public int getFollowingCount() { return followingCount; }
 	public void setFollowingCount(int followingCount) { this.followingCount = followingCount; }
@@ -61,7 +60,7 @@ public class User {
 	public void setFollowedByViewer(boolean followedByViewer) { this.followedByViewer = followedByViewer; }
 
 	public String getCreatedDate() {
-		return DateTimeFormatter.ofPattern("yyyy/M/d").format(Instant.ofEpochMilli(createdAt).atZone(ZoneId.systemDefault()));
+		return DateTimeFormatter.ofPattern("yyyy/M/d").format(createdAt);
 	}
 
 	public long getAvatarHue() { return Avatar.hue(user_name); }

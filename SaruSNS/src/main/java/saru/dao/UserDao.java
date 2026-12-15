@@ -97,7 +97,7 @@ public final class UserDao {
 	    }
 	}
 	
-	public static boolean updateProfile(int id, String displayName, String bio, LocalDate birthday, String iconPath, String backgroundPath) throws SQLException {
+	public static boolean updateProfile(int id, String displayName, String bio, LocalDate birthday, String iconPath, String backgroundPath ) throws SQLException {
 	    try (Connection conn = Db.get()) {
 	        StringBuilder sql = new StringBuilder("UPDATE users SET ");
 	        List<Object> params = new ArrayList<>();
@@ -142,6 +142,18 @@ public final class UserDao {
 	            }
 	            return ps.executeUpdate() > 0;
 	        }
+	    }
+	}
+	
+	// UserDao に追加
+	public static boolean rerollTypeIfDue(int userId, String newType) throws SQLException {
+	    String sql = "UPDATE users SET account_type = ?, type_changed_at = NOW() "
+	               + "WHERE id = ? AND type_changed_at <= NOW() - INTERVAL 8 HOUR";
+	    try (Connection con = Db.get();
+	         PreparedStatement ps = con.prepareStatement(sql)) {
+	        ps.setString(1, newType);
+	        ps.setInt(2, userId);
+	        return ps.executeUpdate() == 1; // 変わったときだけ true
 	    }
 	}
 
@@ -226,7 +238,7 @@ public final class UserDao {
 	    u.setIconPath(rs.getString("icon_path"));
 	    u.setBackgroundPath(rs.getString("background_path")); // ✅ 追加
 	    u.setType(AccountType.of(rs.getString("account_type")));
-	    u.setCreatedAt(rs.getTimestamp("created_at").getTime());
+	    u.setCreatedAt(rs.getTimestamp("created_at").toLocalDateTime());
 	    u.setFollowingCount(rs.getInt("following_count"));
 	    u.setFollowerCount(rs.getInt("follower_count"));
 	    u.setPostCount(rs.getInt("post_count"));

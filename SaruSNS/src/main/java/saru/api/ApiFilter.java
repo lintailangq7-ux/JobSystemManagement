@@ -10,6 +10,7 @@ import jakarta.servlet.http.HttpFilter;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import saru.AccountType;
 import saru.dao.UserDao;
 import saru.model.User;
 
@@ -53,6 +54,10 @@ public class ApiFilter extends HttpFilter {
 				ApiJson.error(res, 401, "ログインが必要です");
 				return;
 			}
+			if (UserDao.rerollTypeIfDue(userId, AccountType.random().name())) {
+			    me = UserDao.findById(userId, userId); // 変えたら読み直す
+			}
+			
 			req.setAttribute("apiMe", me);
 			req.setAttribute("apiUserId", userId);
 		} catch (SQLException e) {
