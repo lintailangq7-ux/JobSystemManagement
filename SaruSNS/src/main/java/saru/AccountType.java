@@ -35,6 +35,14 @@ public enum AccountType {
 	public static AccountType random() {
 		return values()[RANDOM.nextInt(values().length)];
 	}
+	
+	public static AccountType randomExcept(AccountType current) {
+	    AccountType[] all = values();
+	    if (all.length <= 1) return all[0];
+	    int i = RANDOM.nextInt(all.length - 1); // 自分の分を引いた数から選ぶ
+	    if (i >= current.ordinal()) i++;        // 自分の位置を飛ばす
+	    return all[i];
+	}
 
 	/** kind ("text" / "image" / "audio") を見られるか */
 	public boolean canSee(String kind) {

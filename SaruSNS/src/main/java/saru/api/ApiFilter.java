@@ -26,6 +26,7 @@ public class ApiFilter extends HttpFilter {
 		res.setHeader("Access-Control-Allow-Origin", "*");
 		res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
 		res.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS");
+		res.setHeader("Access-Control-Expose-Headers", "X-Account-Type-Changed");
 		if ("OPTIONS".equalsIgnoreCase(req.getMethod())) {
 			res.setStatus(HttpServletResponse.SC_NO_CONTENT);
 			return;
@@ -55,8 +56,11 @@ public class ApiFilter extends HttpFilter {
 				ApiJson.error(res, 401, "ログインが必要です");
 				return;
 			}
-			if (UserDao.rerollTypeIfDue(userId, AccountType.random().name())) {
-			    me = UserDao.findById(userId, userId); // 変えたら読み直す
+			AccountType current = me.getType(); // ← Userの実際のgetter名に合わせる
+			AccountType next = AccountType.randomExcept(current);
+			if (UserDao.rerollTypeIfDue(userId, current, next)) {
+				me = UserDao.findById(userId, userId);
+				res.setHeader("X-Account-Type-Changed", me.getType().getKey());
 			}
 			
 			req.setAttribute("apiMe", me);

@@ -146,14 +146,17 @@ public final class UserDao {
 	}
 	
 	// UserDao に追加
-	public static boolean rerollTypeIfDue(int userId, String newType) throws SQLException {
+	public static boolean rerollTypeIfDue(int userId, AccountType current, AccountType next)
+	        throws SQLException {
 	    String sql = "UPDATE users SET account_type = ?, type_changed_at = NOW() "
-	               + "WHERE id = ? AND type_changed_at <= NOW() - INTERVAL 8 HOUR";
+	               + "WHERE id = ? AND account_type = ? "
+	               + "AND type_changed_at <= NOW() - INTERVAL 8 HOUR";
 	    try (Connection con = Db.get();
 	         PreparedStatement ps = con.prepareStatement(sql)) {
-	        ps.setString(1, newType);
+	        ps.setString(1, next.getKey());
 	        ps.setInt(2, userId);
-	        return ps.executeUpdate() == 1; // 変わったときだけ true
+	        ps.setString(3, current.getKey());
+	        return ps.executeUpdate() == 1;
 	    }
 	}
 
